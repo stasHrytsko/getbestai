@@ -1,0 +1,270 @@
+/* ─────────────────────────────────────────────────────────────
+   AI agent vs human — cost model.
+   Pure functions, no React. All money in USD.
+───────────────────────────────────────────────────────────── */
+
+// One page of English text ≈ 500 words ≈ 700 tokens.
+export const TOKENS_PER_PAGE = 700;
+
+// Other languages use more tokens for the same text (approximate).
+export const LANGUAGES = [
+  { id: 'en', label: 'English',   factor: 1.0  },
+  { id: 'uk', label: 'Ukrainian', factor: 1.6  },
+  { id: 'ru', label: 'Russian',   factor: 1.6  },
+  { id: 'pl', label: 'Polish',    factor: 1.4  },
+  { id: 'es', label: 'Spanish',   factor: 1.2  },
+  { id: 'de', label: 'German',    factor: 1.25 },
+];
+
+export const INSTRUCTION_SIZES = [
+  { id: 'short',    label: 'Short',    hint: '~1 page',  pages: 1 },
+  { id: 'medium',   label: 'Medium',   hint: '~3 pages', pages: 3 },
+  { id: 'detailed', label: 'Detailed', hint: '~6 pages', pages: 6 },
+];
+
+export const REFERENCE_SIZES = [
+  { id: 'none',   label: 'None',   hint: 'no lookups',              pages: 0 },
+  { id: 'small',  label: 'Small',  hint: 'a price-list snippet',    pages: 0.75 },
+  { id: 'medium', label: 'Medium', hint: '~3 pages per answer',     pages: 3 },
+  { id: 'large',  label: 'Large',  hint: '~8 pages per answer',     pages: 8 },
+];
+
+// Tokens per customer message (English). The agent's reply is 1.5× longer.
+export const MESSAGE_LENGTHS = [
+  { id: 'short',     label: 'Short',     hint: 'chat-style line', tokens: 40 },
+  { id: 'paragraph', label: 'Paragraph', hint: 'a few sentences', tokens: 120 },
+  { id: 'long',      label: 'Long',      hint: 'detailed letter', tokens: 350 },
+];
+export const REPLY_TO_MESSAGE_RATIO = 1.5;
+
+export const INPUT_SIZES = [
+  { id: 'small',  label: 'Small',  hint: '5-min call / 1-page doc',   pages: 1.5 },
+  { id: 'medium', label: 'Medium', hint: '15-min call / 5-page doc',  pages: 6 },
+  { id: 'large',  label: 'Large',  hint: '1-hour call / 25-page doc', pages: 25 },
+];
+
+export const OUTPUT_SIZES = [
+  { id: 'short',   label: 'Short',         hint: 'verdict + a few lines', tokens: 250 },
+  { id: 'medium',  label: 'Medium',        hint: 'structured summary',    tokens: 700 },
+  { id: 'long',    label: 'Long',          hint: 'full report',           tokens: 2000 },
+  { id: 'asInput', label: 'Same as input', hint: 'translation, rewrite',  tokens: null },
+];
+
+export const COMPLEXITY = [
+  { id: 'simple',  label: 'Simple',  hint: 'FAQ, routing, extraction',      percentile: 0.25 },
+  { id: 'medium',  label: 'Medium',  hint: 'booking, support with rules',   percentile: 0.55 },
+  { id: 'complex', label: 'Complex', hint: 'analysis, judgement, nuance',   percentile: 0.8  },
+];
+
+/* Work-type presets. Every value can be edited afterwards. */
+export const PRESETS = [
+  {
+    id: 'chat_support', label: 'Chat support', unit: 'conversation', shape: 'dialog',
+    perDay: 150, days: 30, turns: 6, messageLength: 'short',
+    instructions: 'medium', reference: 'medium',
+    humanMinutes: 6, hourly: 10,
+    outcome: 80, humanOutcome: 80, handoff: 25, review: 5, reviewMinutes: 2, retry: 20, fixed: 300,
+  },
+  {
+    id: 'booking_sales', label: 'Booking & sales', unit: 'conversation', shape: 'dialog',
+    perDay: 100, days: 30, turns: 8, messageLength: 'short',
+    instructions: 'medium', reference: 'medium',
+    humanMinutes: 8, hourly: 10,
+    outcome: 45, humanOutcome: 35, handoff: 20, review: 5, reviewMinutes: 2, retry: 20, fixed: 300,
+  },
+  {
+    id: 'call_analysis', label: 'Call quality analysis', unit: 'call', shape: 'single',
+    perDay: 2000, days: 22, inputSize: 'small', outputSize: 'short',
+    instructions: 'medium', reference: 'small',
+    humanMinutes: 10, hourly: 10,
+    outcome: 95, humanOutcome: 95, handoff: 10, review: 5, reviewMinutes: 3, retry: 10, fixed: 300,
+  },
+  {
+    id: 'documents', label: 'Document & invoice processing', unit: 'document', shape: 'single',
+    perDay: 200, days: 22, inputSize: 'small', outputSize: 'medium',
+    instructions: 'medium', reference: 'small',
+    humanMinutes: 12, hourly: 10,
+    outcome: 85, humanOutcome: 95, handoff: 15, review: 20, reviewMinutes: 2, retry: 15, fixed: 300,
+  },
+  {
+    id: 'reports', label: 'Reports & summaries', unit: 'report', shape: 'single',
+    perDay: 5, days: 22, inputSize: 'large', outputSize: 'long',
+    instructions: 'detailed', reference: 'medium',
+    humanMinutes: 60, hourly: 20,
+    outcome: 95, humanOutcome: 95, handoff: 0, review: 100, reviewMinutes: 10, retry: 15, fixed: 100,
+  },
+  {
+    id: 'translation', label: 'Translation', unit: 'text', shape: 'single',
+    perDay: 50, days: 22, inputSize: 'medium', outputSize: 'asInput',
+    instructions: 'short', reference: 'small',
+    humanMinutes: 40, hourly: 15,
+    outcome: 90, humanOutcome: 95, handoff: 5, review: 30, reviewMinutes: 10, retry: 10, fixed: 100,
+  },
+  {
+    id: 'custom', label: 'Custom task', unit: 'task', shape: 'dialog',
+    perDay: 100, days: 22, turns: 4, messageLength: 'paragraph',
+    inputSize: 'small', outputSize: 'medium',
+    instructions: 'medium', reference: 'small',
+    humanMinutes: 10, hourly: 10,
+    outcome: 80, humanOutcome: 80, handoff: 20, review: 10, reviewMinutes: 2, retry: 20, fixed: 0,
+  },
+];
+
+const byId = (list, id) => list.find(x => x.id === id) || list[0];
+
+/**
+ * Estimate tokens for one unit of work.
+ * Dialog: every agent turn re-sends instructions, the reference snippet
+ * and the whole conversation so far — that is why long dialogs get expensive.
+ */
+export function estimateTokens(cfg) {
+  const lang = byId(LANGUAGES, cfg.language).factor;
+  const S = byId(INSTRUCTION_SIZES, cfg.instructions).pages * TOKENS_PER_PAGE * lang;
+  const K = byId(REFERENCE_SIZES, cfg.reference).pages * TOKENS_PER_PAGE * lang;
+
+  if (cfg.shape === 'dialog') {
+    const N = Math.max(1, Math.round(cfg.turns || 1));
+    const m = byId(MESSAGE_LENGTHS, cfg.messageLength).tokens * lang;
+    const r = m * REPLY_TO_MESSAGE_RATIO;
+    const instructions = N * S;
+    const reference    = N * K;
+    const conversation = N * m + (m + r) * (N * (N - 1)) / 2;
+    const output       = N * r;
+    return { instructions, reference, conversation, output,
+             input: instructions + reference + conversation };
+  }
+
+  const doc = byId(INPUT_SIZES, cfg.inputSize).pages * TOKENS_PER_PAGE * lang;
+  const outCfg = byId(OUTPUT_SIZES, cfg.outputSize);
+  const output = outCfg.tokens == null ? doc : outCfg.tokens * lang;
+  return { instructions: S, reference: K, conversation: doc, output,
+           input: S + K + doc };
+}
+
+/** Model cost of one unit of work, retries included */
+export function aiCostPerUnit(tokens, model, retryPct) {
+  const base = (tokens.input  * (model.price_input_per_1m  || 0) +
+                tokens.output * (model.price_output_per_1m || 0)) / 1_000_000;
+  return base * (1 + (retryPct || 0) / 100);
+}
+
+/** Where the model cost goes: share of each token bucket */
+export function costDrivers(tokens, model) {
+  const pin  = model.price_input_per_1m  || 0;
+  const pout = model.price_output_per_1m || 0;
+  const parts = {
+    instructions: tokens.instructions * pin,
+    reference:    tokens.reference    * pin,
+    conversation: tokens.conversation * pin,
+    output:       tokens.output       * pout,
+  };
+  const total = Object.values(parts).reduce((a, b) => a + b, 0) || 1;
+  return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v / total]));
+}
+
+/** Full monthly comparison for one model */
+export function compare(cfg, model) {
+  const tokens   = estimateTokens(cfg);
+  const units    = Math.max(0, cfg.perDay) * Math.max(0, cfg.days);
+  const hourly   = Math.max(0, cfg.hourly);
+  const perMin   = hourly / 60;
+
+  const aiPerUnit        = aiCostPerUnit(tokens, model, cfg.retry);
+  const humanTouchPerUnit = ((cfg.handoff / 100) * cfg.humanMinutes +
+                             (cfg.review  / 100) * cfg.reviewMinutes) * perMin;
+  const humanPerUnit     = cfg.humanMinutes * perMin;
+
+  const aiModelMonth   = units * aiPerUnit;
+  const humanWithAi    = units * humanTouchPerUnit;
+  const fixed          = Math.max(0, cfg.fixed);
+  const aiTotalMonth   = aiModelMonth + humanWithAi + fixed;
+  const humanOnlyMonth = units * humanPerUnit;
+  const savingsMonth   = humanOnlyMonth - aiTotalMonth;
+
+  const aiResults    = units * (cfg.outcome / 100);
+  const humanResults = units * (cfg.humanOutcome / 100);
+
+  const marginPerUnit = humanPerUnit - (aiPerUnit + humanTouchPerUnit);
+  const breakevenPerDay = marginPerUnit > 0 && cfg.days > 0
+    ? (fixed / marginPerUnit) / cfg.days
+    : null;
+
+  const minutesSaved = units * (cfg.humanMinutes -
+    ((cfg.handoff / 100) * cfg.humanMinutes + (cfg.review / 100) * cfg.reviewMinutes));
+
+  return {
+    tokens,
+    units,
+    aiPerUnit,
+    humanTouchPerUnit,
+    humanPerUnit,
+    aiAllInPerUnit: units > 0 ? aiTotalMonth / units : 0,
+    aiModelMonth,
+    humanWithAi,
+    fixed,
+    aiTotalMonth,
+    humanOnlyMonth,
+    savingsMonth,
+    savingsPct: humanOnlyMonth > 0 ? savingsMonth / humanOnlyMonth : 0,
+    costPerResultAi:    aiResults    > 0 ? aiTotalMonth   / aiResults    : null,
+    costPerResultHuman: humanResults > 0 ? humanOnlyMonth / humanResults : null,
+    extraResults: aiResults - humanResults,
+    breakevenPerDay,
+    hoursSaved: minutesSaved / 60,
+    fteFreed: minutesSaved / 60 / 160,
+    drivers: costDrivers(tokens, model),
+  };
+}
+
+/* ── Model selection ── */
+
+function usable(models) {
+  return models.filter(m =>
+    m.quality_score != null &&
+    ((m.price_input_per_1m || 0) > 0 || (m.price_output_per_1m || 0) > 0));
+}
+
+function percentileValue(sorted, p) {
+  if (sorted.length === 0) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor(p * (sorted.length - 1))));
+  return sorted[idx];
+}
+
+/**
+ * Pick up to three models for the given complexity:
+ * cheapest that clears the quality bar, best quality per dollar, strongest.
+ */
+export function pickTopModels(models, cfg, complexityId) {
+  const pool = usable(models);
+  if (pool.length === 0) return [];
+  const level = byId(COMPLEXITY, complexityId);
+  const qualities = pool.map(m => m.quality_score).sort((a, b) => a - b);
+  const bar = percentileValue(qualities, level.percentile);
+  const tokens = estimateTokens(cfg);
+
+  const scored = pool
+    .filter(m => m.quality_score >= bar)
+    .map(m => ({ model: m, cost: aiCostPerUnit(tokens, m, cfg.retry) }))
+    .filter(x => x.cost > 0);
+  if (scored.length === 0) return [];
+
+  const picked = [];
+  const taken = new Set();
+  const take = (role, list) => {
+    const hit = list.find(x => !taken.has(x.model.id));
+    if (hit) { taken.add(hit.model.id); picked.push({ role, model: hit.model }); }
+  };
+
+  take('cheapest', [...scored].sort((a, b) => a.cost - b.cost));
+  take('value',    [...scored].sort((a, b) =>
+    (b.model.quality_score / b.cost) - (a.model.quality_score / a.cost)));
+  take('strongest', [...scored].sort((a, b) =>
+    (b.model.quality_score - a.model.quality_score) || (a.cost - b.cost)));
+
+  return picked;
+}
+
+export function selectableModels(models) {
+  return usable(models).sort((a, b) =>
+    a.creator.localeCompare(b.creator) || a.name.localeCompare(b.name));
+}
