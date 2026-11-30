@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
    Shared model data: API loading, normalisation, sample fallback.
-   Used by the model finder (App.jsx) and the AI vs Human calculator.
+   Used by the AI agent vs human calculator.
 ───────────────────────────────────────────────────────────── */
 
 export const MOCK_MODELS = [

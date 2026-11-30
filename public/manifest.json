@@ -1,7 +1,7 @@
 {
   "name": "GetBestAI",
   "short_name": "GetBestAI",
-  "description": "Find the best AI model for your tasks",
+  "description": "AI agent vs human cost calculator",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f8fafc",

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft, Loader2, User, Bot, TrendingDown, TrendingUp, Info, Clock, Moon,
+  Loader2, User, Bot, TrendingDown, TrendingUp, Info, Clock, Moon,
 } from 'lucide-react';
 import { loadModels } from './modelData.js';
 import {
@@ -251,7 +251,7 @@ function presetToCfg(preset, prev) {
   };
 }
 
-export default function AgentCostCalculator({ onBack }) {
+export default function AgentCostCalculator() {
   const [models, setModels]     = useState([]);
   const [isSample, setIsSample] = useState(false);
   const [loading, setLoading]   = useState(true);
@@ -290,9 +290,6 @@ export default function AgentCostCalculator({ onBack }) {
       <div className="max-w-[480px] lg:max-w-6xl mx-auto px-4 lg:px-8 pt-6 lg:pt-12 pb-16">
 
         {/* Header */}
-        <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-5">
-          <ArrowLeft size={15} /> Back to model finder
-        </button>
         <h1 className="text-[26px] lg:text-[34px] font-bold text-gray-900 tracking-[-0.02em] leading-tight">
           AI agent vs human: what does the work really cost?
         </h1>
