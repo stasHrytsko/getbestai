@@ -1,10 +1,20 @@
 # GetBestAI — AI agent vs human cost calculator
 
-Describe a piece of work in plain terms (type of work, volume, size, how long it takes a person) and the calculator compares the top three models for the chosen task complexity, or up to three models you pick, against doing the work with people.
+A tool for AI studios and their clients: should an AI agent do this work, and if so, which one. Four inputs (type of work, volume per day, staff cost per hour, minutes per task) give a one-line verdict: how much an agent saves a month and from what volume it pays off, or why it doesn't pay off. Everything else (message length, instructions, which models, handoffs and checks, fixed costs) sits under "Refine the estimate" with sensible defaults per type of work.
 
 It counts what a real setup costs, not just tokens: the model cost (every dialog turn re-sends instructions, reference info and the conversation so far), people time on handoffs and review, retries and fixed costs. It shows cost per unit and per result, monthly savings, break-even volume, staff time freed, and which part of the prompt drives the cost. The cost model lives in `src/costModel.js`.
 
 Model prices and quality scores come from the [Artificial Analysis](https://artificialanalysis.ai) API.
+
+## When the API is down
+
+- `api/models.js` sets edge caching: fresh for an hour, served stale for up to a week if the API fails.
+- The browser keeps the last live list and uses it, with its date, when the API is unreachable.
+- As a last resort the app uses `src/modelSnapshot.js`. Refresh it from the live API with:
+
+```bash
+ARTIFICIAL_ANALYSIS_API_KEY=your_key npm run snapshot
+```
 
 ## Checking the API data
 

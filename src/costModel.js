@@ -51,7 +51,7 @@ export const OUTPUT_SIZES = [
 ];
 
 export const COMPLEXITY = [
-  { id: 'simple',  label: 'Simple',  hint: 'FAQ, routing, extraction',      percentile: 0.25 },
+  { id: 'simple',  label: 'Simple',  hint: 'FAQ, sorting requests, reading forms',      percentile: 0.25 },
   { id: 'medium',  label: 'Medium',  hint: 'booking, support with rules',   percentile: 0.55 },
   { id: 'complex', label: 'Complex', hint: 'analysis, judgement, nuance',   percentile: 0.8  },
 ];
@@ -267,4 +267,15 @@ export function pickTopModels(models, cfg, complexityId) {
 export function selectableModels(models) {
   return usable(models).sort((a, b) =>
     a.creator.localeCompare(b.creator) || a.name.localeCompare(b.name));
+}
+
+/** Plain-language quality tier: where the model sits among all usable models */
+export function qualityTier(model, models) {
+  const qs = usable(models).map(m => m.quality_score).sort((a, b) => a - b);
+  if (!qs.length || model.quality_score == null) return null;
+  const below = qs.filter(q => q < model.quality_score).length / qs.length;
+  if (below >= 0.8) return 'Top-tier quality';
+  if (below >= 0.5) return 'Strong quality';
+  if (below >= 0.2) return 'Good for routine work';
+  return 'Basic, simple tasks only';
 }

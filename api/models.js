@@ -49,6 +49,9 @@ export default async function handler(req, res) {
     const data = await response.json();
     console.log('Успешно получены данные, моделей:', data.data?.length || 0);
 
+    // Cache on the Vercel edge: fresh for an hour, served stale for up to a week if the API is down
+    res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=604800, stale-if-error=604800');
+
     // Возвращаем данные клиенту
     res.status(200).json({
       success: true,
