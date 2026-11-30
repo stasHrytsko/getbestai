@@ -1,0 +1,358 @@
+/* ─────────────────────────────────────────────────────────────
+   UI strings: English and Ukrainian.
+   Units come in two forms: `one` (per one, "за розмову") and
+   `many` (counts, "розмов на день").
+───────────────────────────────────────────────────────────── */
+
+export const UI_LANGS = [
+  { id: 'en', label: 'EN', locale: 'en-US' },
+  { id: 'uk', label: 'UA', locale: 'uk-UA' },
+];
+
+const cap = s => s[0].toUpperCase() + s.slice(1);
+
+const en = {
+  pageTitle: 'GetBestAI — AI agent vs people cost calculator',
+  units: {
+    conversation: { one: 'conversation', many: 'conversations' },
+    call:         { one: 'call',         many: 'calls' },
+    document:     { one: 'document',     many: 'documents' },
+    report:       { one: 'report',       many: 'reports' },
+    text:         { one: 'text',         many: 'texts' },
+    task:         { one: 'task',         many: 'tasks' },
+  },
+
+  heroEyebrow: 'AI agent vs people · cost calculator',
+  heroTitle: 'Should an AI agent do this work?',
+  heroTitle2: 'And if so, which one.',
+  heroLead: "Describe the work in four numbers. You get a straight answer: how much an AI agent saves each month and which one to use, or why it doesn't pay off. The staff time an agent still needs for handoffs and checks is counted too.",
+  ctaDescribe: 'Describe the work',
+  ctaAnswer: 'See the answer',
+
+  step: 'Step',
+  s1: 'Describe the work',
+  typeOfWork: 'Type of work', typeOfWorkHint: 'fills in sensible defaults',
+  perDay: m => `${cap(m)} per day`,
+  staffCost: 'Staff cost per hour', staffCostHint: 'with taxes',
+  minutesPer: u => `Minutes per ${u}`, minutesPerHint: 'for a person',
+  refineOpen: 'Refine the estimate', refineClose: 'Hide the details',
+  refineHint: 'Message length, instructions, which AI, checks and fixed costs. The defaults already fit the type of work.',
+
+  s2: 'Details of the work',
+  howWork: 'How the work happens',
+  shapeDialog: 'Conversation', shapeDialogHint: 'back-and-forth with a customer',
+  shapeSingle: 'One-off task', shapeSingleHint: 'one document in, one result out',
+  textLang: 'Language', textLangHint: 'others cost a bit more',
+  days: 'Working days a month',
+  turns: 'Customer messages per conversation', turnsHint: 'the AI replies to each',
+  msgLen: 'Typical message length',
+  docSize: 'Size of each document',
+  resSize: 'Size of each result',
+  instr: "How detailed the AI's instructions are", instrHint: 'rules, tone, steps',
+  ref: 'Info the AI looks up for each answer', refHint: 'price list, policies',
+
+  s3: 'Which AI',
+  modeAuto: 'Let the calculator pick', modeAutoHint: 'three options for the task',
+  modeManual: 'Pick models myself', modeManualHint: 'up to three',
+  hard: 'How hard is the task?', hardHint: 'harder tasks need a stronger AI',
+  modelN: i => `Model ${i}: choose…`,
+
+  s4: 'Reality check',
+  resToday: 'Results today', resTodayHint: 'sale, booking, solved',
+  resAi: 'Results with AI',
+  handoff: 'Passed to a person', handoffHint: "AI can't handle",
+  checked: 'Checked by a person',
+  checkMin: 'Minutes per check',
+  redo: 'Extra for redos', redoHint: "AI's second tries",
+  fixed: 'Fixed costs', fixedHint: 'platform, setup, support',
+  sfxHour: '$/h', sfxMin: 'min', sfxMonth: '$/mo',
+
+  answerEyebrow: 'The answer',
+  answerTitle: 'AI agent or people?',
+  loading: 'Loading AI prices…',
+  chooseOne: 'Choose at least one model.',
+  noneStrong: 'No AI with a known price is strong enough for this task.',
+  worth: 'Worth it', notWorth: 'Not worth it yet',
+  optionsCompared: 'The options compared',
+  peopleToday: 'People only · today',
+  perMonth: '/ month',
+  perUnit: u => `Per ${u}`,
+  perResult: 'Per successful result',
+  unitsPerMonth: m => `${cap(m)} per month`,
+  roles: {
+    cheapest:  'Cheapest that can do the job',
+    value:     'Best quality for the money',
+    strongest: 'Most capable',
+    manual:    'Your pick',
+  },
+  recommended: 'Recommended',
+  tiers: {
+    top:     'Top-tier quality',
+    strong:  'Strong quality',
+    routine: 'Good for routine work',
+    basic:   'Basic, simple tasks only',
+  },
+  saves: 'Saves per month', costsMore: 'Costs more per month',
+  aiBillPer: u => `AI bill per ${u}`,
+  perUnitStaff: u => `Per ${u}, incl. staff time`,
+  aiBillMonth: 'AI service bill / month',
+  staffTime: 'Staff time for handoffs & checks',
+  totalAi: 'Total with AI / month',
+  paysFrom: 'Pays off from',
+  paysVal: (n, m) => `${n} ${m}/day`,
+  paysNever: "doesn't at these numbers",
+  freed: 'Staff time freed',
+  hoursMo: h => `${h} h/mo`,
+  resultsVsToday: 'Results vs today',
+  perMoShort: '/ mo',
+
+  driversTitle: 'What makes up the AI bill',
+  driversFor: (name, u) => `For ${name}, per ${u}`,
+  drivers: {
+    instructions: 'Instructions',
+    reference:    'Looked-up info',
+    conversation: 'Conversation / document',
+    output:       "AI's answers",
+  },
+  adviceDialog: 'On every reply the AI re-reads its instructions, the looked-up info and the whole conversation so far.',
+  advice: {
+    instructions: 'Instructions are the biggest part. Shorter instructions, or prompt caching (ask your developer, most AI providers support it), cut this part a lot.',
+    reference:    'Looked-up info is the biggest part. Giving the AI only the relevant snippet instead of whole documents cuts it.',
+    conversation: 'The conversation or document itself is the biggest part. Shorter dialogs, or sending only the relevant pages, move the number most.',
+    output:       "The AI's answers are the biggest part. Asking for shorter answers, or using a cheaper model for long texts, helps.",
+  },
+
+  notMoney: 'Not in the money, but real',
+  fast: 'Customers get answers in seconds, not hours.',
+  nights: 'Works nights, weekends and busy peaks without extra hires.',
+  disclaimer: 'Estimates only, based on typical message and document sizes. AI prices come from Artificial Analysis. Test on real conversations before committing.',
+
+  pricesCache: d => `Live prices are unavailable right now. Showing prices saved on ${d}.`,
+  pricesSnapshot: d => `Live prices are unavailable. Showing approximate reference prices from ${d}; current prices may differ.`,
+
+  people: n => n >= 0.95
+    ? `${n.toFixed(1)} full-time ${n < 1.05 ? 'person' : 'people'}`
+    : `${Math.round(n * 100)}% of one full-time person`,
+  vSavesTitle: m => `AI saves about ${m} a month`,
+  vBest: (name, p) => `Best option: ${name}, ${p} cheaper than people alone.`,
+  vPaysOff: (n, m, have) => `Pays off from ${n} ${m} a day. You have ${have}.`,
+  vFrees: (h, ppl) => `Frees about ${h} staff hours a month, roughly ${ppl}.`,
+  vNotTitle: "At these numbers AI doesn't pay off",
+  vReasonAi: (name, a, h, u) => `Even with ${name}, the AI bill is ${a} per ${u}, more than the ${h} a person costs. Shorter instructions or less looked-up info would change that.`,
+  vReasonStaff: (x, h, u) => `Staff would still spend too much time on handoffs and checks: ${x} per ${u} with AI against ${h} done by hand. Fewer handoffs or lighter checks would make it pay.`,
+  vReasonVolume: (f, n, m, have) => `The volume is too small to cover ${f} a month of fixed costs. It pays off from ${n} ${m} a day; you have ${have}.`,
+  vClosest: (name, m) => `Closest option: ${name}, ${m} a month more than people alone.`,
+
+  options: {},
+};
+
+const uk = {
+  pageTitle: 'GetBestAI — калькулятор: AI-агент чи люди',
+  units: {
+    conversation: { one: 'розмову',  many: 'розмов' },
+    call:         { one: 'дзвінок',  many: 'дзвінків' },
+    document:     { one: 'документ', many: 'документів' },
+    report:       { one: 'звіт',     many: 'звітів' },
+    text:         { one: 'текст',    many: 'текстів' },
+    task:         { one: 'задачу',   many: 'задач' },
+  },
+
+  heroEyebrow: 'AI-агент чи люди · калькулятор вартості',
+  heroTitle: 'Чи варто доручити цю роботу AI-агенту?',
+  heroTitle2: 'І якщо так, то якому.',
+  heroLead: 'Опишіть роботу чотирма числами. Отримаєте пряму відповідь: скільки AI-агент заощадить щомісяця і який саме обрати, або чому він не окупиться. Час людей, потрібний агенту на передачі та перевірки, теж враховано.',
+  ctaDescribe: 'Описати роботу',
+  ctaAnswer: 'Побачити відповідь',
+
+  step: 'Крок',
+  s1: 'Опишіть роботу',
+  typeOfWork: 'Тип роботи', typeOfWorkHint: 'підставить типові значення',
+  perDay: m => `${cap(m)} на день`,
+  staffCost: 'Година співробітника', staffCostHint: 'з податками',
+  minutesPer: u => `Хвилин на ${u}`, minutesPerHint: 'для людини',
+  refineOpen: 'Уточнити розрахунок', refineClose: 'Сховати деталі',
+  refineHint: 'Довжина повідомлень, інструкції, яка модель, перевірки та фіксовані витрати. Типові значення вже підібрані під тип роботи.',
+
+  s2: 'Деталі роботи',
+  howWork: 'Як відбувається робота',
+  shapeDialog: 'Розмова', shapeDialogHint: 'листування з клієнтом',
+  shapeSingle: 'Разова задача', shapeSingleHint: 'документ на вході, результат на виході',
+  textLang: 'Мова текстів', textLangHint: 'не англійська трохи дорожча',
+  days: 'Робочих днів на місяць',
+  turns: 'Повідомлень клієнта в розмові', turnsHint: 'AI відповідає на кожне',
+  msgLen: 'Типова довжина повідомлення',
+  docSize: 'Розмір документа',
+  resSize: 'Розмір результату',
+  instr: 'Наскільки детальні інструкції для AI', instrHint: 'правила, тон, кроки',
+  ref: 'Довідкова інформація на кожну відповідь', refHint: 'прайс, правила',
+
+  s3: 'Яка модель',
+  modeAuto: 'Підібрати автоматично', modeAutoHint: 'три варіанти під задачу',
+  modeManual: 'Обрати самостійно', modeManualHint: 'до трьох',
+  hard: 'Наскільки складна задача?', hardHint: 'складнішим потрібна сильніша модель',
+  modelN: i => `Модель ${i}: оберіть…`,
+
+  s4: 'Реальні умови',
+  resToday: 'Результат зараз', resTodayHint: 'продаж, запис, вирішено',
+  resAi: 'Результат з AI',
+  handoff: 'Передано людині', handoffHint: 'AI не впорався',
+  checked: 'Перевіряє людина',
+  checkMin: 'Хвилин на перевірку',
+  redo: 'Запас на повтори', redoHint: 'друга спроба AI',
+  fixed: 'Фіксовані витрати', fixedHint: 'платформа, налаштування, підтримка',
+  sfxHour: '$/год', sfxMin: 'хв', sfxMonth: '$/міс',
+
+  answerEyebrow: 'Відповідь',
+  answerTitle: 'AI-агент чи люди?',
+  loading: 'Завантажуємо ціни на AI…',
+  chooseOne: 'Оберіть хоча б одну модель.',
+  noneStrong: 'Немає моделі з відомою ціною, достатньо сильної для цієї задачі.',
+  worth: 'Вигідно', notWorth: 'Поки невигідно',
+  optionsCompared: 'Порівняння варіантів',
+  peopleToday: 'Тільки люди · зараз',
+  perMonth: '/ міс',
+  perUnit: u => `За ${u}`,
+  perResult: 'За успішний результат',
+  unitsPerMonth: m => `${cap(m)} на місяць`,
+  roles: {
+    cheapest:  'Найдешевша, що впорається',
+    value:     'Найкраща якість за ці гроші',
+    strongest: 'Найсильніша',
+    manual:    'Ваш вибір',
+  },
+  recommended: 'Рекомендуємо',
+  tiers: {
+    top:     'Найвища якість',
+    strong:  'Висока якість',
+    routine: 'Для рутинної роботи',
+    basic:   'Базова, лише прості задачі',
+  },
+  saves: 'Економія на місяць', costsMore: 'Дорожче на місяць',
+  aiBillPer: u => `Рахунок за AI за ${u}`,
+  perUnitStaff: u => `За ${u}, з часом людей`,
+  aiBillMonth: 'Рахунок за AI / міс',
+  staffTime: 'Час людей на передачі й перевірки',
+  totalAi: 'Разом з AI / міс',
+  paysFrom: 'Окупається від',
+  paysVal: (n, m) => `${n} ${m} на день`,
+  paysNever: 'не за цих умов',
+  freed: 'Звільнено часу людей',
+  hoursMo: h => `${h} год/міс`,
+  resultsVsToday: 'Результатів порівняно з зараз',
+  perMoShort: '/ міс',
+
+  driversTitle: 'З чого складається рахунок за AI',
+  driversFor: (name, u) => `Для ${name}, за ${u}`,
+  drivers: {
+    instructions: 'Інструкції',
+    reference:    'Довідкова інформація',
+    conversation: 'Розмова / документ',
+    output:       'Відповіді AI',
+  },
+  adviceDialog: 'На кожну відповідь AI заново читає інструкції, довідкову інформацію та всю розмову з початку.',
+  advice: {
+    instructions: 'Найбільша частина — інструкції. Коротші інструкції або кешування промптів (запитайте розробника, більшість провайдерів це підтримує) помітно її зменшать.',
+    reference:    'Найбільша частина — довідкова інформація. Давайте AI лише потрібний фрагмент, а не цілі документи.',
+    conversation: 'Найбільша частина — сама розмова чи документ. Найбільше допоможуть коротші діалоги або лише потрібні сторінки.',
+    output:       'Найбільша частина — відповіді AI. Допоможуть коротші відповіді або дешевша модель для довгих текстів.',
+  },
+
+  notMoney: 'Не в грошах, але важливо',
+  fast: 'Клієнти отримують відповідь за секунди, а не години.',
+  nights: 'Працює вночі, у вихідні та в пікові години без додаткового найму.',
+  disclaimer: 'Це оцінка на основі типових розмірів повідомлень і документів. Ціни на AI — з Artificial Analysis. Перевірте на реальних розмовах, перш ніж ухвалювати рішення.',
+
+  pricesCache: d => `Живі ціни зараз недоступні. Показуємо ціни, збережені ${d}.`,
+  pricesSnapshot: d => `Живі ціни недоступні. Показуємо орієнтовні ціни станом на ${d}; актуальні можуть відрізнятися.`,
+
+  people: n => n >= 0.95
+    ? `${n.toFixed(1).replace('.', ',')} співробітника на повний день`
+    : `${Math.round(n * 100)}% ставки одного співробітника`,
+  vSavesTitle: m => `AI заощадить близько ${m} на місяць`,
+  vBest: (name, p) => `Найкращий варіант: ${name}, на ${p} дешевше, ніж лише люди.`,
+  vPaysOff: (n, m, have) => `Окупається від ${n} ${m} на день. У вас ${have}.`,
+  vFrees: (h, ppl) => `Звільняє близько ${h} годин роботи людей на місяць, це приблизно ${ppl}.`,
+  vNotTitle: 'За цих умов AI не окупається',
+  vReasonAi: (name, a, h, u) => `Навіть з ${name} рахунок за AI — ${a} за ${u}, більше ніж ${h}, які коштує людина. Це змінять коротші інструкції або менше довідкової інформації.`,
+  vReasonStaff: (x, h, u) => `Людям усе одно доведеться витрачати забагато часу на передачі й перевірки: ${x} за ${u} з AI проти ${h} вручну. Менше передач або легші перевірки зроблять це вигідним.`,
+  vReasonVolume: (f, n, m, have) => `Обсяг замалий, щоб покрити ${f} фіксованих витрат на місяць. Окупається від ${n} ${m} на день, у вас ${have}.`,
+  vClosest: (name, m) => `Найближчий варіант: ${name}, на ${m} на місяць дорожче, ніж лише люди.`,
+
+  // Labels for the option lists in costModel.js, by list and id
+  options: {
+    presets: {
+      chat_support:  'Підтримка в чаті',
+      booking_sales: 'Запис і продажі',
+      call_analysis: 'Аналіз якості дзвінків',
+      documents:     'Обробка документів і рахунків',
+      reports:       'Звіти та підсумки',
+      translation:   'Переклад',
+      custom:        'Своя задача',
+    },
+    languages: {
+      en: 'Англійська', uk: 'Українська', ru: 'Російська',
+      pl: 'Польська', es: 'Іспанська', de: 'Німецька',
+    },
+    instructions: {
+      short:    ['Короткі', '~1 сторінка'],
+      medium:   ['Середні', '~3 сторінки'],
+      detailed: ['Детальні', '~6 сторінок'],
+    },
+    reference: {
+      none:   ['Немає', 'без довідок'],
+      small:  ['Мало', 'фрагмент прайсу'],
+      medium: ['Середньо', '~3 сторінки на відповідь'],
+      large:  ['Багато', '~8 сторінок на відповідь'],
+    },
+    messages: {
+      short:     ['Коротке', 'як у чаті'],
+      paragraph: ['Абзац', 'кілька речень'],
+      long:      ['Довге', 'детальний лист'],
+    },
+    inputs: {
+      small:  ['Малий', '5 хв дзвінка / 1 сторінка'],
+      medium: ['Середній', '15 хв дзвінка / 5 сторінок'],
+      large:  ['Великий', 'година дзвінка / 25 сторінок'],
+    },
+    outputs: {
+      short:   ['Короткий', 'висновок і кілька рядків'],
+      medium:  ['Середній', 'структуроване резюме'],
+      long:    ['Довгий', 'повний звіт'],
+      asInput: ['Як вхідний', 'переклад, переписування'],
+    },
+    complexity: {
+      simple:  ['Проста', 'FAQ, сортування запитів, форми'],
+      medium:  ['Середня', 'запис, підтримка за правилами'],
+      complex: ['Складна', 'аналіз, судження, нюанси'],
+    },
+  },
+};
+
+export const STRINGS = { en, uk };
+
+/** Translate an option list from costModel.js; falls back to the English label/hint */
+export function translateOptions(t, group, list) {
+  const map = t.options[group];
+  if (!map) return list;
+  return list.map(o => {
+    const v = map[o.id];
+    if (v == null) return o;
+    return Array.isArray(v) ? { ...o, label: v[0], hint: v[1] } : { ...o, label: v };
+  });
+}
+
+export function initialLang() {
+  try {
+    const q = new URLSearchParams(window.location.search).get('lang');
+    if (q === 'uk' || q === 'ua') return 'uk';
+    if (q === 'en') return 'en';
+    const saved = localStorage.getItem('getbestai.lang');
+    if (saved === 'en' || saved === 'uk') return saved;
+  } catch { /* ignore */ }
+  const nav = (typeof navigator !== 'undefined' && navigator.language) || '';
+  return /^(uk|ru)/i.test(nav) ? 'uk' : 'en';
+}
+
+export function saveLang(lang) {
+  try { localStorage.setItem('getbestai.lang', lang); } catch { /* ignore */ }
+}

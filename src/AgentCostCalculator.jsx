@@ -8,96 +8,83 @@ import {
   INPUT_SIZES, OUTPUT_SIZES, COMPLEXITY,
   compare, pickTopModels, selectableModels, qualityTier,
 } from './costModel.js';
+import { STRINGS, UI_LANGS, translateOptions, initialLang, saveLang } from './i18n.js';
 
 /* ─────────────────────────────────────────────────────────────
-   FORMATTING
+   FORMATTING (locale-aware)
 ───────────────────────────────────────────────────────────── */
-function money(v) {
-  if (v == null || !isFinite(v)) return '—';
-  const sign = v < 0 ? '−' : '';
-  const a = Math.abs(v);
-  if (a === 0)   return '$0';
-  if (a < 0.01)  return `${sign}$${a.toFixed(4)}`;
-  if (a < 1)     return `${sign}$${a.toFixed(3)}`;
-  if (a < 100)   return `${sign}$${a.toFixed(2)}`;
-  return `${sign}$${Math.round(a).toLocaleString('en-US')}`;
+function makeFormat(locale) {
+  const fixed = (a, d) => a.toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const money = v => {
+    if (v == null || !isFinite(v)) return '—';
+    const sign = v < 0 ? '−' : '';
+    const a = Math.abs(v);
+    if (a === 0)  return '$0';
+    if (a < 0.01) return `${sign}$${fixed(a, 4)}`;
+    if (a < 1)    return `${sign}$${fixed(a, 3)}`;
+    if (a < 100)  return `${sign}$${fixed(a, 2)}`;
+    return `${sign}$${fixed(Math.round(a), 0)}`;
+  };
+  const num = v => fixed(Math.round(v), 0);
+  const pct = v => `${Math.round(v * 100)}%`;
+  const date = (iso, withDay) => {
+    const d = new Date(iso);
+    if (isNaN(d)) return iso;
+    return d.toLocaleDateString(locale, withDay
+      ? { day: 'numeric', month: 'long', year: 'numeric' }
+      : { month: 'long', year: 'numeric' });
+  };
+  return { money, num, pct, date };
 }
-const num = v => Math.round(v).toLocaleString('en-US');
-const pct = v => `${Math.round(v * 100)}%`;
 
 /* Palette: warm off-white, near-black ink, muted brown-grey, two soft accents */
 const C = {
   ink:    '#0b0d10',
-  muted:  '#5f584e',
-  faint:  '#8f887d',
-  line:   '#dcd8d1',
-  panel:  '#f2f0ec',
   orange: '#eba96e',
   blue:   '#8fc3d8',
 };
 
-const ROLE_LABELS = {
-  cheapest:  'Cheapest that can do the job',
-  value:     'Best quality for the money',
-  strongest: 'Most capable',
-  manual:    'Your pick',
+const DRIVER_COLORS = {
+  instructions: C.ink,
+  reference:    C.blue,
+  conversation: C.orange,
+  output:       '#b8b0a3',
 };
 
-const DRIVER_META = [
-  { key: 'instructions', label: 'Instructions',            color: C.ink },
-  { key: 'reference',    label: 'Looked-up info',          color: C.blue },
-  { key: 'conversation', label: 'Conversation / document', color: C.orange },
-  { key: 'output',       label: "AI's answers",            color: '#b8b0a3' },
-];
-
-const DRIVER_ADVICE = {
-  instructions: 'Instructions are the biggest part. Shorter instructions, or prompt caching (ask your developer, most AI providers support it), cut this part a lot.',
-  reference:    'Looked-up info is the biggest part. Giving the AI only the relevant snippet instead of whole documents cuts it.',
-  conversation: 'The conversation or document itself is the biggest part. Shorter dialogs, or sending only the relevant pages, move the number most.',
-  output:       "The AI's answers are the biggest part. Asking for shorter answers, or using a cheaper model for long texts, helps.",
-};
-function driverAdvice(drivers, shape) {
+function driverAdvice(t, drivers, shape) {
   const top = Object.entries(drivers).sort((a, b) => b[1] - a[1])[0][0];
-  const base = DRIVER_ADVICE[top];
-  return shape === 'dialog'
-    ? `On every reply the AI re-reads its instructions, the looked-up info and the whole conversation so far. ${base}`
-    : base;
+  return shape === 'dialog' ? `${t.adviceDialog} ${t.advice[top]}` : t.advice[top];
 }
 
-const people = h => {
-  const n = h / 160;
-  return n >= 0.95 ? `${n.toFixed(1)} full-time ${n < 1.05 ? 'person' : 'people'}` : `${Math.round(n * 100)}% of one full-time person`;
-};
-
 /* The one-line answer: which option wins, and why AI does or doesn't pay off */
-function buildVerdict(results, cfg) {
+function buildVerdict(results, cfg, t, f, unit) {
   if (!results.length) return null;
   const best = [...results].sort((a, b) => b.r.savingsMonth - a.r.savingsMonth)[0];
   const { r } = best;
   const name = best.pick.model.name;
-  const u = cfg.unit;
+  const { money, num, pct } = f;
 
   if (r.savingsMonth > 0) {
-    const lines = [`Best option: ${name}, ${pct(r.savingsPct)} cheaper than people alone.`];
+    const lines = [t.vBest(name, pct(r.savingsPct))];
     if (r.breakevenPerDay != null && r.fixed > 0)
-      lines.push(`Pays off from ${num(Math.ceil(r.breakevenPerDay))} ${u}s a day. You have ${num(cfg.perDay)}.`);
+      lines.push(t.vPaysOff(num(Math.ceil(r.breakevenPerDay)), unit.many, num(cfg.perDay)));
     if (r.hoursSaved > 0)
-      lines.push(`Frees about ${num(r.hoursSaved)} staff hours a month, roughly ${people(r.hoursSaved)}.`);
-    return { good: true, best, title: `AI saves about ${money(r.savingsMonth)} a month`, lines };
+      lines.push(t.vFrees(num(r.hoursSaved), t.people(r.hoursSaved / 160)));
+    return { good: true, best, title: t.vSavesTitle(money(r.savingsMonth)), lines };
   }
 
   let reason;
   if (r.aiPerUnit >= r.humanPerUnit) {
-    reason = `Even with ${name}, the AI bill is ${money(r.aiPerUnit)} per ${u}, more than the ${money(r.humanPerUnit)} a person costs. Shorter instructions or less looked-up info would change that.`;
+    reason = t.vReasonAi(name, money(r.aiPerUnit), money(r.humanPerUnit), unit.one);
   } else if (r.aiPerUnit + r.humanTouchPerUnit >= r.humanPerUnit) {
-    reason = `Staff would still spend too much time on handoffs and checks: ${money(r.aiPerUnit + r.humanTouchPerUnit)} per ${u} with AI against ${money(r.humanPerUnit)} done by hand. Fewer handoffs or lighter checks would make it pay.`;
+    reason = t.vReasonStaff(money(r.aiPerUnit + r.humanTouchPerUnit), money(r.humanPerUnit), unit.one);
   } else {
-    reason = `The volume is too small to cover ${money(r.fixed)} a month of fixed costs. It pays off from ${num(Math.ceil(r.breakevenPerDay))} ${u}s a day; you have ${num(cfg.perDay)}.`;
+    reason = t.vReasonVolume(money(r.fixed), num(Math.ceil(r.breakevenPerDay)), unit.many, num(cfg.perDay));
   }
   return {
     good: false, best,
-    title: "At these numbers AI doesn't pay off",
-    lines: [reason, `Closest option: ${name}, ${money(-r.savingsMonth)} a month more than people alone.`],
+    title: t.vNotTitle,
+    lines: [reason, t.vClosest(name, money(-r.savingsMonth))],
   };
 }
 
@@ -110,10 +97,10 @@ function Eyebrow({ children, className = '' }) {
   );
 }
 
-function Section({ step, title, children }) {
+function Section({ step, stepLabel, title, children }) {
   return (
     <section className="border-t border-[#0b0d10] pt-5 pb-10">
-      <Eyebrow className="mb-2">{String(step).padStart(2, '0')} · Step</Eyebrow>
+      <Eyebrow className="mb-2">{String(step).padStart(2, '0')} · {stepLabel}</Eyebrow>
       <h2 className="text-[26px] lg:text-[30px] leading-[1.1] tracking-[-0.02em] text-[#0b0d10] mb-6">{title}</h2>
       <div className="space-y-5">{children}</div>
     </section>
@@ -202,7 +189,7 @@ function Row({ label, value, strong, muted, tone }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
       <span className={`text-[14px] ${muted ? 'text-[#8f887d]' : 'text-[#5f584e]'}`}>{label}</span>
-      <span className={`text-[14px] tabular-nums ${strong ? 'font-semibold' : ''} ${muted ? 'text-[#8f887d]' : toneCls}`}>{value}</span>
+      <span className={`text-[14px] tabular-nums text-right ${strong ? 'font-semibold' : ''} ${muted ? 'text-[#8f887d]' : toneCls}`}>{value}</span>
     </div>
   );
 }
@@ -211,20 +198,21 @@ function Divider() {
   return <div className="border-t border-[#dcd8d1] my-2" />;
 }
 
-function DriversBar({ drivers }) {
+function DriversBar({ drivers, t, f }) {
+  const keys = Object.keys(DRIVER_COLORS);
   return (
     <div>
       <div className="flex h-3 overflow-hidden bg-white">
-        {DRIVER_META.map(d => drivers[d.key] > 0.001 && (
-          <div key={d.key} style={{ width: `${drivers[d.key] * 100}%`, background: d.color }} />
+        {keys.map(k => drivers[k] > 0.001 && (
+          <div key={k} style={{ width: `${drivers[k] * 100}%`, background: DRIVER_COLORS[k] }} />
         ))}
       </div>
       <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 mt-3">
-        {DRIVER_META.map(d => (
-          <div key={d.key} className="flex items-center gap-2 text-[13px] text-[#5f584e]">
-            <span className="w-2.5 h-2.5" style={{ background: d.color }} />
-            <span>{d.label}</span>
-            <span className="ml-auto tabular-nums text-[#0b0d10]">{pct(drivers[d.key])}</span>
+        {keys.map(k => (
+          <div key={k} className="flex items-center gap-2 text-[13px] text-[#5f584e]">
+            <span className="w-2.5 h-2.5 shrink-0" style={{ background: DRIVER_COLORS[k] }} />
+            <span>{t.drivers[k]}</span>
+            <span className="ml-auto tabular-nums text-[#0b0d10]">{f.pct(drivers[k])}</span>
           </div>
         ))}
       </div>
@@ -233,80 +221,108 @@ function DriversBar({ drivers }) {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   RESULT CARDS
+   RESULT BLOCKS
 ───────────────────────────────────────────────────────────── */
-function HumanCard({ r, cfg }) {
+function Verdict({ verdict, t }) {
   return (
-    <div className="bg-[#f2f0ec] p-6">
-      <div className="flex items-center gap-2 mb-1">
-        <User size={16} strokeWidth={1.5} className="text-[#0b0d10]" />
-        <Eyebrow>People only · today</Eyebrow>
+    <div className="p-6 lg:p-8" style={{ background: verdict.good ? C.blue : C.orange }}>
+      <div className="flex items-center gap-2 mb-4">
+        {verdict.good ? <TrendingDown size={16} strokeWidth={1.5} /> : <TrendingUp size={16} strokeWidth={1.5} />}
+        <Eyebrow className="!text-[#0b0d10]">{verdict.good ? t.worth : t.notWorth}</Eyebrow>
       </div>
-      <div className="text-[40px] leading-none tracking-[-0.03em] tabular-nums text-[#0b0d10] mt-3 mb-1">
-        {money(r.humanOnlyMonth)}
-        <span className="text-[16px] tracking-normal text-[#5f584e] ml-2">/ month</span>
+      <h3 className="text-[32px] lg:text-[40px] leading-[1.05] tracking-[-0.03em] text-[#0b0d10]">{verdict.title}</h3>
+      <div className="mt-4 space-y-2">
+        {verdict.lines.map((l, i) => (
+          <p key={i} className="text-[15px] lg:text-[16px] leading-relaxed text-[#0b0d10]">{l}</p>
+        ))}
       </div>
-      <Divider />
-      <Row label={`Per ${cfg.unit}`} value={money(r.humanPerUnit)} />
-      <Row label="Per successful result" value={money(r.costPerResultHuman)} />
-      <Row label={`${cfg.unit[0].toUpperCase() + cfg.unit.slice(1)}s per month`} value={num(r.units)} muted />
     </div>
   );
 }
 
-function ModelCard({ pick, r, cfg, tier, recommended }) {
+function PricesNote({ source, savedAt, t, f }) {
+  if (source === 'live') return null;
+  const text = source === 'cache'
+    ? t.pricesCache(f.date(savedAt, true))
+    : t.pricesSnapshot(f.date(savedAt));
+  return (
+    <div className="flex gap-2.5 text-[13px] text-[#0b0d10] border border-[#eba96e] bg-[#fbeee2] px-4 py-3">
+      <Info size={15} strokeWidth={1.5} className="shrink-0 mt-0.5" />
+      {text}
+    </div>
+  );
+}
+
+function HumanCard({ r, t, f, unit }) {
+  return (
+    <div className="bg-[#f2f0ec] p-6">
+      <div className="flex items-center gap-2 mb-1">
+        <User size={16} strokeWidth={1.5} className="text-[#0b0d10]" />
+        <Eyebrow>{t.peopleToday}</Eyebrow>
+      </div>
+      <div className="text-[40px] leading-none tracking-[-0.03em] tabular-nums text-[#0b0d10] mt-3 mb-1">
+        {f.money(r.humanOnlyMonth)}
+        <span className="text-[16px] tracking-normal text-[#5f584e] ml-2">{t.perMonth}</span>
+      </div>
+      <Divider />
+      <Row label={t.perUnit(unit.one)} value={f.money(r.humanPerUnit)} />
+      <Row label={t.perResult} value={f.money(r.costPerResultHuman)} />
+      <Row label={t.unitsPerMonth(unit.many)} value={f.num(r.units)} muted />
+    </div>
+  );
+}
+
+function ModelCard({ pick, r, t, f, unit, tier, recommended }) {
   const good = r.savingsMonth >= 0;
   return (
     <div className={`bg-[#f2f0ec] ${recommended ? 'outline outline-1 outline-[#0b0d10]' : ''}`}>
       <div className="p-6 pb-5">
         <div className="flex items-center gap-2 mb-3">
-          <Bot size={16} strokeWidth={1.5} className="text-[#0b0d10]" />
-          <Eyebrow>{ROLE_LABELS[pick.role]}</Eyebrow>
+          <Bot size={16} strokeWidth={1.5} className="text-[#0b0d10] shrink-0" />
+          <Eyebrow>{t.roles[pick.role]}</Eyebrow>
           {recommended && (
-            <span className="ml-auto text-[11px] uppercase tracking-[0.14em] bg-[#0b0d10] text-white px-2 py-1">Recommended</span>
+            <span className="ml-auto text-[11px] uppercase tracking-[0.14em] bg-[#0b0d10] text-white px-2 py-1 shrink-0">{t.recommended}</span>
           )}
         </div>
         <h3 className="text-[24px] leading-tight tracking-[-0.02em] text-[#0b0d10]">{pick.model.name}</h3>
         <p className="text-[13px] text-[#5f584e] mt-1">
-          {pick.model.creator}{tier ? ` · ${tier}` : ''}
+          {pick.model.creator}{tier ? ` · ${t.tiers[tier]}` : ''}
         </p>
       </div>
 
       <div className="px-6 py-5" style={{ background: good ? C.blue : C.orange }}>
         <div className="flex items-center gap-1.5 text-[13px] text-[#0b0d10] mb-1">
-          {good
-            ? <TrendingDown size={15} strokeWidth={1.5} />
-            : <TrendingUp size={15} strokeWidth={1.5} />}
-          <span>{good ? 'Saves per month' : 'Costs more per month'}</span>
+          {good ? <TrendingDown size={15} strokeWidth={1.5} /> : <TrendingUp size={15} strokeWidth={1.5} />}
+          <span>{good ? t.saves : t.costsMore}</span>
         </div>
         <div className="text-[40px] leading-none tracking-[-0.03em] tabular-nums text-[#0b0d10]">
-          {money(Math.abs(r.savingsMonth))}
-          <span className="text-[16px] tracking-normal ml-2">{pct(Math.abs(r.savingsPct))}</span>
+          {f.money(Math.abs(r.savingsMonth))}
+          <span className="text-[16px] tracking-normal ml-2">{f.pct(Math.abs(r.savingsPct))}</span>
         </div>
       </div>
 
       <div className="p-6 pt-4">
-        <Row label={`AI bill per ${cfg.unit}`} value={money(r.aiPerUnit)} />
-        <Row label={`Per ${cfg.unit}, incl. staff time`} value={money(r.aiAllInPerUnit)} />
-        <Row label="Per successful result" value={money(r.costPerResultAi)} strong />
+        <Row label={t.aiBillPer(unit.one)} value={f.money(r.aiPerUnit)} />
+        <Row label={t.perUnitStaff(unit.one)} value={f.money(r.aiAllInPerUnit)} />
+        <Row label={t.perResult} value={f.money(r.costPerResultAi)} strong />
 
         <Divider />
-        <Row label="AI service bill / month" value={money(r.aiModelMonth)} />
-        <Row label="Staff time for handoffs & checks" value={money(r.humanWithAi)} />
-        <Row label="Fixed costs" value={money(r.fixed)} />
-        <Row label="Total with AI / month" value={money(r.aiTotalMonth)} strong />
+        <Row label={t.aiBillMonth} value={f.money(r.aiModelMonth)} />
+        <Row label={t.staffTime} value={f.money(r.humanWithAi)} />
+        <Row label={t.fixed} value={f.money(r.fixed)} />
+        <Row label={t.totalAi} value={f.money(r.aiTotalMonth)} strong />
 
         <Divider />
         <Row
-          label="Pays off from"
-          value={r.breakevenPerDay == null ? "doesn't at these numbers" : `${num(Math.ceil(r.breakevenPerDay))} ${cfg.unit}s/day`}
+          label={t.paysFrom}
+          value={r.breakevenPerDay == null ? t.paysNever : t.paysVal(f.num(Math.ceil(r.breakevenPerDay)), unit.many)}
           tone={r.breakevenPerDay == null ? 'bad' : undefined}
         />
-        <Row label="Staff time freed" value={`${num(r.hoursSaved)} h/mo`} />
+        <Row label={t.freed} value={t.hoursMo(f.num(r.hoursSaved))} />
         {Math.abs(r.extraResults) >= 1 && (
           <Row
-            label="Results vs today"
-            value={`${r.extraResults > 0 ? '+' : '−'}${num(Math.abs(r.extraResults))} / mo`}
+            label={t.resultsVsToday}
+            value={`${r.extraResults > 0 ? '+' : '−'}${f.num(Math.abs(r.extraResults))} ${t.perMoShort}`}
             tone={r.extraResults > 0 ? undefined : 'bad'}
           />
         )}
@@ -327,43 +343,38 @@ function presetToCfg(preset, prev) {
   };
 }
 
-function fmtDate(iso, withDay) {
-  const d = new Date(iso);
-  if (isNaN(d)) return iso;
-  return d.toLocaleDateString('en-US', withDay ? { day: 'numeric', month: 'short', year: 'numeric' } : { month: 'long', year: 'numeric' });
-}
-
-function PricesNote({ source, savedAt }) {
-  if (source === 'live') return null;
-  const text = source === 'cache'
-    ? `Live prices are unavailable right now. Showing prices saved on ${fmtDate(savedAt, true)}.`
-    : `Live prices are unavailable. Showing approximate reference prices from ${fmtDate(savedAt)}; current prices may differ.`;
+function LangSwitch({ lang, onChange }) {
   return (
-    <div className="flex gap-2.5 text-[13px] text-[#0b0d10] border border-[#eba96e] bg-[#fbeee2] px-4 py-3">
-      <Info size={15} strokeWidth={1.5} className="shrink-0 mt-0.5" />
-      {text}
-    </div>
-  );
-}
-
-function Verdict({ verdict }) {
-  return (
-    <div className="p-6 lg:p-8" style={{ background: verdict.good ? C.blue : C.orange }}>
-      <div className="flex items-center gap-2 mb-4">
-        {verdict.good ? <TrendingDown size={16} strokeWidth={1.5} /> : <TrendingUp size={16} strokeWidth={1.5} />}
-        <Eyebrow className="!text-[#0b0d10]">{verdict.good ? 'Worth it' : 'Not worth it yet'}</Eyebrow>
-      </div>
-      <h3 className="text-[32px] lg:text-[40px] leading-[1.05] tracking-[-0.03em] text-[#0b0d10]">{verdict.title}</h3>
-      <div className="mt-4 space-y-2">
-        {verdict.lines.map((l, i) => (
-          <p key={i} className="text-[15px] lg:text-[16px] leading-relaxed text-[#0b0d10]">{l}</p>
-        ))}
-      </div>
+    <div className="flex border border-[#0b0d10]" role="group" aria-label="Language">
+      {UI_LANGS.map(l => (
+        <button
+          key={l.id}
+          type="button"
+          onClick={() => onChange(l.id)}
+          aria-pressed={lang === l.id}
+          className={`px-3 py-2 text-[13px] tracking-[0.06em] transition-colors ${
+            lang === l.id ? 'bg-[#0b0d10] text-white' : 'bg-white text-[#0b0d10] hover:bg-[#f2f0ec]'
+          }`}
+        >
+          {l.label}
+        </button>
+      ))}
     </div>
   );
 }
 
 export default function AgentCostCalculator() {
+  const [lang, setLang] = useState(initialLang);
+  const t = STRINGS[lang];
+  const locale = UI_LANGS.find(l => l.id === lang).locale;
+  const f = useMemo(() => makeFormat(locale), [locale]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = t.pageTitle;
+    saveLang(lang);
+  }, [lang, t]);
+
   const [models, setModels]   = useState([]);
   const [prices, setPrices]   = useState({ source: 'live', savedAt: null });
   const [loading, setLoading] = useState(true);
@@ -385,6 +396,18 @@ export default function AgentCostCalculator() {
 
   const set = (key) => (value) => setCfg(c => ({ ...c, [key]: value }));
   const choosable = useMemo(() => selectableModels(models), [models]);
+  const unit = t.units[cfg.unit] || { one: cfg.unit, many: `${cfg.unit}s` };
+
+  const opts = useMemo(() => ({
+    presets:      translateOptions(t, 'presets', PRESETS),
+    languages:    translateOptions(t, 'languages', LANGUAGES),
+    instructions: translateOptions(t, 'instructions', INSTRUCTION_SIZES),
+    reference:    translateOptions(t, 'reference', REFERENCE_SIZES),
+    messages:     translateOptions(t, 'messages', MESSAGE_LENGTHS),
+    inputs:       translateOptions(t, 'inputs', INPUT_SIZES),
+    outputs:      translateOptions(t, 'outputs', OUTPUT_SIZES),
+    complexity:   translateOptions(t, 'complexity', COMPLEXITY),
+  }), [t]);
 
   const picks = useMemo(() => {
     if (modelMode === 'auto') return pickTopModels(models, cfg, complexity);
@@ -396,8 +419,8 @@ export default function AgentCostCalculator() {
 
   const results  = useMemo(() => picks.map(p => ({ pick: p, r: compare(cfg, p.model) })), [picks, cfg]);
   const baseline = useMemo(() => compare(cfg, { price_input_per_1m: 0, price_output_per_1m: 0 }), [cfg]);
-  const verdict  = useMemo(() => buildVerdict(results, cfg), [results, cfg]);
-  const unitCap  = cfg.unit[0].toUpperCase() + cfg.unit.slice(1);
+  const verdict  = useMemo(() => buildVerdict(results, cfg, t, f, unit), [results, cfg, t, f, unit]);
+  const focus    = verdict?.best ?? results[0];
 
   const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -406,18 +429,21 @@ export default function AgentCostCalculator() {
 
       {/* Top bar */}
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#dcd8d1]">
-        <div className="max-w-6xl mx-auto px-5 lg:px-10 h-16 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-5 lg:px-10 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="w-3 h-3 bg-[#0b0d10]" />
             <span className="text-[20px] tracking-[-0.01em]">GetBestAI</span>
           </div>
-          <button
-            type="button"
-            onClick={() => scrollTo('results')}
-            className="hidden sm:inline-flex items-center gap-2 text-[14px] border border-[#0b0d10] px-4 py-2 hover:bg-[#0b0d10] hover:text-white transition-colors"
-          >
-            See the answer <ArrowRight size={15} strokeWidth={1.5} />
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => scrollTo('results')}
+              className="hidden sm:inline-flex items-center gap-2 text-[14px] border border-[#0b0d10] px-4 py-2 hover:bg-[#0b0d10] hover:text-white transition-colors"
+            >
+              {t.ctaAnswer} <ArrowRight size={15} strokeWidth={1.5} />
+            </button>
+            <LangSwitch lang={lang} onChange={setLang} />
+          </div>
         </div>
       </header>
 
@@ -425,30 +451,26 @@ export default function AgentCostCalculator() {
 
         {/* Hero */}
         <section className="pt-12 lg:pt-20 pb-12 lg:pb-16">
-          <Eyebrow className="mb-5">AI agent vs people · cost calculator</Eyebrow>
-          <h1 className="text-[40px] sm:text-[52px] lg:text-[68px] leading-[1.02] tracking-[-0.035em] max-w-5xl">
-            Should an AI agent do this work?
-            <span className="block text-[#5f584e]">And if so, which one.</span>
+          <Eyebrow className="mb-5">{t.heroEyebrow}</Eyebrow>
+          <h1 className="text-[38px] sm:text-[52px] lg:text-[68px] leading-[1.02] tracking-[-0.035em] max-w-5xl">
+            {t.heroTitle}
+            <span className="block text-[#5f584e]">{t.heroTitle2}</span>
           </h1>
-          <p className="text-[17px] lg:text-[19px] leading-relaxed text-[#5f584e] mt-6 max-w-2xl">
-            Describe the work in four numbers. You get a straight answer: how much an AI agent saves
-            each month and which one to use, or why it doesn't pay off. The staff time an agent still
-            needs for handoffs and checks is counted too.
-          </p>
+          <p className="text-[17px] lg:text-[19px] leading-relaxed text-[#5f584e] mt-6 max-w-2xl">{t.heroLead}</p>
           <div className="flex flex-col sm:flex-row gap-3 mt-8 max-w-xl">
             <button
               type="button"
               onClick={() => scrollTo('inputs')}
               className="flex-1 flex items-center justify-between bg-[#0b0d10] text-white text-[16px] px-6 py-4 hover:bg-black transition-colors"
             >
-              Describe the work <ArrowRight size={18} strokeWidth={1.5} />
+              {t.ctaDescribe} <ArrowRight size={18} strokeWidth={1.5} />
             </button>
             <button
               type="button"
               onClick={() => scrollTo('results')}
               className="flex-1 flex items-center justify-between bg-[#f2f0ec] text-[#0b0d10] text-[16px] px-6 py-4 hover:bg-[#e8e5df] transition-colors"
             >
-              See the answer <ArrowRight size={18} strokeWidth={1.5} />
+              {t.ctaAnswer} <ArrowRight size={18} strokeWidth={1.5} />
             </button>
           </div>
         </section>
@@ -457,24 +479,24 @@ export default function AgentCostCalculator() {
 
           {/* ── INPUTS ── */}
           <div id="inputs" className="scroll-mt-20">
-            <Section step={1} title="Describe the work">
-              <Field label="Type of work" hint="fills in sensible defaults">
+            <Section step={1} stepLabel={t.step} title={t.s1}>
+              <Field label={t.typeOfWork} hint={t.typeOfWorkHint}>
                 <Select
                   value={cfg.presetId}
                   onChange={e => setCfg(c => presetToCfg(PRESETS.find(p => p.id === e.target.value), c))}
                 >
-                  {PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                  {opts.presets.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
                 </Select>
               </Field>
-              <Field label={`${unitCap}s per day`}>
+              <Field label={t.perDay(unit.many)}>
                 <NumberInput value={cfg.perDay} onChange={set('perDay')} />
               </Field>
               <div className="grid grid-cols-2 gap-x-3 gap-y-5">
-                <Field label="Staff cost per hour" hint="with taxes">
-                  <NumberInput value={cfg.hourly} onChange={set('hourly')} suffix="$/h" step={0.5} />
+                <Field label={t.staffCost} hint={t.staffCostHint}>
+                  <NumberInput value={cfg.hourly} onChange={set('hourly')} suffix={t.sfxHour} step={0.5} />
                 </Field>
-                <Field label={`Minutes per ${cfg.unit}`} hint="for a person">
-                  <NumberInput value={cfg.humanMinutes} onChange={set('humanMinutes')} suffix="min" step={0.5} />
+                <Field label={t.minutesPer(unit.one)} hint={t.minutesPerHint}>
+                  <NumberInput value={cfg.humanMinutes} onChange={set('humanMinutes')} suffix={t.sfxMin} step={0.5} />
                 </Field>
               </div>
             </Section>
@@ -487,79 +509,77 @@ export default function AgentCostCalculator() {
               className="w-full flex items-center justify-between gap-4 border border-[#0b0d10] px-5 py-4 text-left hover:bg-[#f2f0ec] transition-colors mb-10"
             >
               <span>
-                <span className="block text-[16px]">{refine ? 'Hide the details' : 'Refine the estimate'}</span>
-                <span className="block text-[13px] text-[#8f887d] mt-0.5">
-                  Message length, instructions, which AI, checks and fixed costs. The defaults already fit the type of work.
-                </span>
+                <span className="block text-[16px]">{refine ? t.refineClose : t.refineOpen}</span>
+                <span className="block text-[13px] text-[#8f887d] mt-0.5">{t.refineHint}</span>
               </span>
               {refine ? <Minus size={20} strokeWidth={1.5} className="shrink-0" /> : <Plus size={20} strokeWidth={1.5} className="shrink-0" />}
             </button>
 
             {refine && (
               <>
-                <Section step={2} title="Details of the work">
-                  <Field label="How the work happens">
+                <Section step={2} stepLabel={t.step} title={t.s2}>
+                  <Field label={t.howWork}>
                     <Segmented
                       value={cfg.shape}
                       onChange={set('shape')}
                       options={[
-                        { id: 'dialog', label: 'Conversation', hint: 'back-and-forth with a customer' },
-                        { id: 'single', label: 'One-off task', hint: 'one document in, one result out' },
+                        { id: 'dialog', label: t.shapeDialog, hint: t.shapeDialogHint },
+                        { id: 'single', label: t.shapeSingle, hint: t.shapeSingleHint },
                       ]}
                     />
                   </Field>
 
                   <div className="grid grid-cols-2 gap-x-3 gap-y-5">
-                    <Field label="Language" hint="others cost a bit more">
+                    <Field label={t.textLang} hint={t.textLangHint}>
                       <Select value={cfg.language} onChange={e => set('language')(e.target.value)}>
-                        {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+                        {opts.languages.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
                       </Select>
                     </Field>
-                    <Field label="Working days a month">
+                    <Field label={t.days}>
                       <NumberInput value={cfg.days} onChange={set('days')} max={31} />
                     </Field>
                   </div>
 
                   {cfg.shape === 'dialog' ? (
                     <>
-                      <Field label="Customer messages per conversation" hint="the AI replies to each">
+                      <Field label={t.turns} hint={t.turnsHint}>
                         <NumberInput value={cfg.turns} onChange={set('turns')} min={1} max={60} />
                       </Field>
-                      <Field label="Typical message length">
-                        <Segmented options={MESSAGE_LENGTHS} value={cfg.messageLength} onChange={set('messageLength')} />
+                      <Field label={t.msgLen}>
+                        <Segmented options={opts.messages} value={cfg.messageLength} onChange={set('messageLength')} />
                       </Field>
                     </>
                   ) : (
                     <>
-                      <Field label="Size of each document">
-                        <Segmented options={INPUT_SIZES} value={cfg.inputSize} onChange={set('inputSize')} />
+                      <Field label={t.docSize}>
+                        <Segmented options={opts.inputs} value={cfg.inputSize} onChange={set('inputSize')} />
                       </Field>
-                      <Field label="Size of each result">
-                        <Segmented options={OUTPUT_SIZES} value={cfg.outputSize} onChange={set('outputSize')} />
+                      <Field label={t.resSize}>
+                        <Segmented options={opts.outputs} value={cfg.outputSize} onChange={set('outputSize')} />
                       </Field>
                     </>
                   )}
 
-                  <Field label="How detailed the AI's instructions are" hint="rules, tone, steps">
-                    <Segmented options={INSTRUCTION_SIZES} value={cfg.instructions} onChange={set('instructions')} />
+                  <Field label={t.instr} hint={t.instrHint}>
+                    <Segmented options={opts.instructions} value={cfg.instructions} onChange={set('instructions')} />
                   </Field>
-                  <Field label="Info the AI looks up for each answer" hint="price list, policies">
-                    <Segmented options={REFERENCE_SIZES} value={cfg.reference} onChange={set('reference')} />
+                  <Field label={t.ref} hint={t.refHint}>
+                    <Segmented options={opts.reference} value={cfg.reference} onChange={set('reference')} />
                   </Field>
                 </Section>
 
-                <Section step={3} title="Which AI">
+                <Section step={3} stepLabel={t.step} title={t.s3}>
                   <Segmented
                     value={modelMode}
                     onChange={setModelMode}
                     options={[
-                      { id: 'auto',   label: 'Let the calculator pick', hint: 'three options for the task' },
-                      { id: 'manual', label: 'Pick models myself',      hint: 'up to three' },
+                      { id: 'auto',   label: t.modeAuto,   hint: t.modeAutoHint },
+                      { id: 'manual', label: t.modeManual, hint: t.modeManualHint },
                     ]}
                   />
                   {modelMode === 'auto' ? (
-                    <Field label="How hard is the task?" hint="harder tasks need a stronger AI">
-                      <Segmented options={COMPLEXITY} value={complexity} onChange={setComplexity} />
+                    <Field label={t.hard} hint={t.hardHint}>
+                      <Segmented options={opts.complexity} value={complexity} onChange={setComplexity} />
                     </Field>
                   ) : (
                     <div className="space-y-2">
@@ -569,7 +589,7 @@ export default function AgentCostCalculator() {
                           value={id}
                           onChange={e => setManualIds(ids => ids.map((x, j) => (j === i ? e.target.value : x)))}
                         >
-                          <option value="">{`Model ${i + 1}: choose…`}</option>
+                          <option value="">{t.modelN(i + 1)}</option>
                           {choosable.map(m => (
                             <option key={m.id} value={m.id}>{m.creator} · {m.name}</option>
                           ))}
@@ -579,29 +599,29 @@ export default function AgentCostCalculator() {
                   )}
                 </Section>
 
-                <Section step={4} title="Reality check">
+                <Section step={4} stepLabel={t.step} title={t.s4}>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-5">
-                    <Field label="Results today" hint="sale, booking, solved">
+                    <Field label={t.resToday} hint={t.resTodayHint}>
                       <NumberInput value={cfg.humanOutcome} onChange={set('humanOutcome')} suffix="%" max={100} />
                     </Field>
-                    <Field label="Results with AI">
+                    <Field label={t.resAi}>
                       <NumberInput value={cfg.outcome} onChange={set('outcome')} suffix="%" max={100} />
                     </Field>
-                    <Field label="Passed to a person" hint="AI can't handle">
+                    <Field label={t.handoff} hint={t.handoffHint}>
                       <NumberInput value={cfg.handoff} onChange={set('handoff')} suffix="%" max={100} />
                     </Field>
-                    <Field label="Checked by a person">
+                    <Field label={t.checked}>
                       <NumberInput value={cfg.review} onChange={set('review')} suffix="%" max={100} />
                     </Field>
-                    <Field label="Minutes per check">
-                      <NumberInput value={cfg.reviewMinutes} onChange={set('reviewMinutes')} suffix="min" step={0.5} />
+                    <Field label={t.checkMin}>
+                      <NumberInput value={cfg.reviewMinutes} onChange={set('reviewMinutes')} suffix={t.sfxMin} step={0.5} />
                     </Field>
-                    <Field label="Extra for redos" hint="AI's second tries">
+                    <Field label={t.redo} hint={t.redoHint}>
                       <NumberInput value={cfg.retry} onChange={set('retry')} suffix="%" max={300} />
                     </Field>
                   </div>
-                  <Field label="Fixed costs" hint="platform, setup, support">
-                    <NumberInput value={cfg.fixed} onChange={set('fixed')} suffix="$/mo" step={10} />
+                  <Field label={t.fixed} hint={t.fixedHint}>
+                    <NumberInput value={cfg.fixed} onChange={set('fixed')} suffix={t.sfxMonth} step={10} />
                   </Field>
                 </Section>
               </>
@@ -610,34 +630,36 @@ export default function AgentCostCalculator() {
 
           {/* ── RESULTS ── */}
           <div id="results" className="lg:sticky lg:top-24 scroll-mt-20 border-t border-[#0b0d10] pt-5">
-            <Eyebrow className="mb-2">The answer</Eyebrow>
-            <h2 className="text-[26px] lg:text-[30px] leading-[1.1] tracking-[-0.02em] mb-6">AI agent or people?</h2>
+            <Eyebrow className="mb-2">{t.answerEyebrow}</Eyebrow>
+            <h2 className="text-[26px] lg:text-[30px] leading-[1.1] tracking-[-0.02em] mb-6">{t.answerTitle}</h2>
 
             <div className="space-y-3">
               {loading ? (
                 <div className="flex items-center justify-center gap-2 text-[14px] text-[#5f584e] bg-[#f2f0ec] p-10">
-                  <Loader2 size={16} strokeWidth={1.5} className="animate-spin" /> Loading AI prices…
+                  <Loader2 size={16} strokeWidth={1.5} className="animate-spin" /> {t.loading}
                 </div>
               ) : verdict ? (
-                <Verdict verdict={verdict} />
+                <Verdict verdict={verdict} t={t} />
               ) : (
                 <div className="text-[15px] text-[#5f584e] bg-[#f2f0ec] p-6">
-                  {modelMode === 'manual' ? 'Choose at least one model.' : 'No AI with a known price is strong enough for this task.'}
+                  {modelMode === 'manual' ? t.chooseOne : t.noneStrong}
                 </div>
               )}
 
-              {!loading && <PricesNote {...prices} />}
+              {!loading && <PricesNote {...prices} t={t} f={f} />}
 
               <div className="pt-8">
-                <Eyebrow className="mb-4">The options compared</Eyebrow>
+                <Eyebrow className="mb-4">{t.optionsCompared}</Eyebrow>
                 <div className="space-y-3">
-                  <HumanCard r={baseline} cfg={cfg} />
+                  <HumanCard r={baseline} t={t} f={f} unit={unit} />
                   {!loading && results.map(({ pick, r }) => (
                     <ModelCard
                       key={pick.model.id + pick.role}
                       pick={pick}
                       r={r}
-                      cfg={cfg}
+                      t={t}
+                      f={f}
+                      unit={unit}
                       tier={qualityTier(pick.model, models)}
                       recommended={verdict?.good && verdict.best.pick === pick}
                     />
@@ -645,29 +667,24 @@ export default function AgentCostCalculator() {
                 </div>
               </div>
 
-              {results[0] && (
+              {focus && (
                 <div className="bg-[#f2f0ec] p-6">
-                  <Eyebrow className="mb-2">What makes up the AI bill</Eyebrow>
-                  <p className="text-[14px] text-[#5f584e] mb-4">
-                    For {(verdict?.best ?? results[0]).pick.model.name}, per {cfg.unit}
-                  </p>
-                  <DriversBar drivers={(verdict?.best ?? results[0]).r.drivers} />
+                  <Eyebrow className="mb-2">{t.driversTitle}</Eyebrow>
+                  <p className="text-[14px] text-[#5f584e] mb-4">{t.driversFor(focus.pick.model.name, unit.one)}</p>
+                  <DriversBar drivers={focus.r.drivers} t={t} f={f} />
                   <p className="text-[15px] text-[#0b0d10] mt-5 leading-relaxed">
-                    {driverAdvice((verdict?.best ?? results[0]).r.drivers, cfg.shape)}
+                    {driverAdvice(t, focus.r.drivers, cfg.shape)}
                   </p>
                 </div>
               )}
 
               <div className="border border-[#dcd8d1] p-6">
-                <Eyebrow className="mb-3">Not in the money, but real</Eyebrow>
+                <Eyebrow className="mb-3">{t.notMoney}</Eyebrow>
                 <div className="space-y-2.5 text-[15px] text-[#0b0d10]">
-                  <div className="flex gap-2.5"><Clock size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" />Customers get answers in seconds, not hours.</div>
-                  <div className="flex gap-2.5"><Moon size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" />Works nights, weekends and busy peaks without extra hires.</div>
+                  <div className="flex gap-2.5"><Clock size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" />{t.fast}</div>
+                  <div className="flex gap-2.5"><Moon size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" />{t.nights}</div>
                 </div>
-                <p className="text-[12.5px] text-[#8f887d] mt-4 leading-relaxed">
-                  Estimates only, based on typical message and document sizes. AI prices come from
-                  Artificial Analysis. Test on real conversations before committing.
-                </p>
+                <p className="text-[12.5px] text-[#8f887d] mt-4 leading-relaxed">{t.disclaimer}</p>
               </div>
             </div>
           </div>

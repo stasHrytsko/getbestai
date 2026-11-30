@@ -269,13 +269,13 @@ export function selectableModels(models) {
     a.creator.localeCompare(b.creator) || a.name.localeCompare(b.name));
 }
 
-/** Plain-language quality tier: where the model sits among all usable models */
+/** Quality tier id (top | strong | routine | basic): where the model sits among all usable models */
 export function qualityTier(model, models) {
   const qs = usable(models).map(m => m.quality_score).sort((a, b) => a - b);
   if (!qs.length || model.quality_score == null) return null;
   const below = qs.filter(q => q < model.quality_score).length / qs.length;
-  if (below >= 0.8) return 'Top-tier quality';
-  if (below >= 0.5) return 'Strong quality';
-  if (below >= 0.2) return 'Good for routine work';
-  return 'Basic, simple tasks only';
+  if (below >= 0.8) return 'top';
+  if (below >= 0.5) return 'strong';
+  if (below >= 0.2) return 'routine';
+  return 'basic';
 }
