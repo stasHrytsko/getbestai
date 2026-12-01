@@ -56,7 +56,10 @@ function driverAdvice(t, drivers, shape) {
   return shape === 'dialog' ? `${t.adviceDialog} ${t.advice[top]}` : t.advice[top];
 }
 
-/* The one-line answer: which option wins, and why AI does or doesn't pay off */
+/* Round headcount up: 2.1 people on shift means 3 people */
+const heads = n => (n <= 0 ? 0 : Math.ceil(n - 1e-9));
+
+/* The answer: a headline number plus a few stat tiles; text only when AI doesn't pay off */
 function buildVerdict(results, cfg, t, f, unit) {
   if (!results.length) return null;
   const best = [...results].sort((a, b) => b.r.savingsMonth - a.r.savingsMonth)[0];
@@ -64,13 +67,21 @@ function buildVerdict(results, cfg, t, f, unit) {
   const name = best.pick.model.name;
   const { money, num, pct } = f;
 
+  const people = [
+    { label: t.sPeopleDay,   value: `${heads(r.peopleDayToday)} → ${heads(r.peopleDayAi)}`, sub: t.sPeopleSub },
+    { label: t.sPeopleMonth, value: `${heads(r.staffToday)} → ${heads(r.staffWithAi)}`,     sub: t.sPeopleMonthSub },
+  ];
+
   if (r.savingsMonth > 0) {
-    const lines = [t.vBest(name, pct(r.savingsPct))];
+    const stats = [
+      { label: t.sModel, value: name, small: true },
+      { label: t.sCheaper, value: pct(r.savingsPct) },
+    ];
     if (r.breakevenPerDay != null && r.fixed > 0)
-      lines.push(t.vPaysOff(num(Math.ceil(r.breakevenPerDay)), unit.many, num(cfg.perDay)));
+      stats.push({ label: t.sPaysOff, value: num(Math.ceil(r.breakevenPerDay)), sub: t.sPaysOffSub(unit.many, num(cfg.perDay)) });
     if (r.hoursSaved > 0)
-      lines.push(t.vFrees(num(r.hoursSaved), t.people(r.fteFreed)));
-    return { good: true, best, title: t.vSavesTitle(money(r.savingsMonth)), lines };
+      stats.push({ label: t.sFreed, value: num(r.hoursSaved), sub: t.sFreedSub });
+    return { good: true, best, title: t.vSavesTitle(money(r.savingsMonth)), stats: [...stats, ...people], lines: [] };
   }
 
   let reason;
@@ -84,7 +95,12 @@ function buildVerdict(results, cfg, t, f, unit) {
   return {
     good: false, best,
     title: t.vNotTitle,
-    lines: [reason, t.vClosest(name, money(-r.savingsMonth))],
+    stats: [
+      { label: t.sModel, value: name, small: true },
+      { label: t.sCostsMore, value: money(-r.savingsMonth), sub: t.perMoShort },
+      ...people,
+    ],
+    lines: [reason],
   };
 }
 
@@ -239,6 +255,16 @@ function DriversBar({ drivers, t, f }) {
 /* ─────────────────────────────────────────────────────────────
    RESULT BLOCKS
 ───────────────────────────────────────────────────────────── */
+function Stat({ label, value, sub, small }) {
+  return (
+    <div className="bg-white/45 px-4 py-3 min-w-0">
+      <p className="text-[11px] uppercase tracking-[0.14em] text-[#0b0d10]/70">{label}</p>
+      <p className={`${small ? 'text-[17px] leading-snug' : 'text-[28px] leading-none tracking-[-0.02em]'} tabular-nums text-[#0b0d10] mt-1.5 break-words`}>{value}</p>
+      {sub && <p className="text-[12px] text-[#0b0d10]/70 mt-1">{sub}</p>}
+    </div>
+  );
+}
+
 function Verdict({ verdict, t }) {
   return (
     <div className="p-6 lg:p-8" style={{ background: verdict.good ? C.blue : C.orange }}>
@@ -247,11 +273,12 @@ function Verdict({ verdict, t }) {
         <Eyebrow className="!text-[#0b0d10]">{verdict.good ? t.worth : t.notWorth}</Eyebrow>
       </div>
       <h3 className="text-[32px] lg:text-[40px] leading-[1.05] tracking-[-0.03em] text-[#0b0d10]">{verdict.title}</h3>
-      <div className="mt-4 space-y-2">
-        {verdict.lines.map((l, i) => (
-          <p key={i} className="text-[15px] lg:text-[16px] leading-relaxed text-[#0b0d10]">{l}</p>
-        ))}
+      <div className="grid grid-cols-2 gap-2 mt-5">
+        {verdict.stats.map((s, i) => <Stat key={i} {...s} />)}
       </div>
+      {verdict.lines.map((l, i) => (
+        <p key={i} className="text-[14px] leading-relaxed text-[#0b0d10] mt-4">{l}</p>
+      ))}
     </div>
   );
 }

@@ -223,6 +223,9 @@ export function compare(cfg, model) {
     extraResults: aiResults - humanResults,
     breakevenPerDay,
     hoursSaved: minutesSaved / 60,
+    // People on shift per working day (7 h each), without and with AI
+    peopleDayToday: Math.max(0, cfg.perDay) * cfg.humanMinutes / 60 / HOURS_PER_PERSON_DAY,
+    peopleDayAi:    Math.max(0, cfg.perDay) * touchMinutes / 60 / HOURS_PER_PERSON_DAY,
     staffToday:  fte(units * cfg.humanMinutes / 60),   // full-time people needed without AI
     staffWithAi: fte(units * touchMinutes / 60),       // people still needed for handoffs and checks
     fteFreed:    fte(minutesSaved / 60),

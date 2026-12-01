@@ -174,18 +174,22 @@ const en = {
   pricesCache: d => `Live prices are unavailable right now. Showing prices saved on ${d}.`,
   pricesSnapshot: d => `Live prices are unavailable. Showing approximate reference prices from ${d}; current prices may differ.`,
 
-  people: n => n >= 0.95
-    ? `${n.toFixed(1)} full-time ${n < 1.05 ? 'person' : 'people'}`
-    : `${Math.round(n * 100)}% of one full-time person`,
   vSavesTitle: m => `AI saves about ${m} a month`,
-  vBest: (name, p) => `Best option: ${name}, ${p} cheaper than people alone.`,
-  vPaysOff: (n, m, have) => `Pays off from ${n} ${m} a day. You have ${have}.`,
-  vFrees: (h, ppl) => `Frees about ${h} staff hours a month, roughly ${ppl}.`,
+  sModel: 'Model',
+  sCheaper: 'Cheaper',
+  sCostsMore: 'More expensive',
+  sPaysOff: 'Pays off from',
+  sPaysOffSub: (m, have) => `${m}/day · you have ${have}`,
+  sFreed: 'Frees',
+  sFreedSub: 'staff hours / mo',
+  sPeopleDay: 'People per day',
+  sPeopleSub: 'today → with AI',
+  sPeopleMonth: 'People on staff',
+  sPeopleMonthSub: 'today → with AI',
   vNotTitle: "At these numbers AI doesn't pay off",
   vReasonAi: (name, a, h, u) => `Even with ${name}, the AI bill is ${a} per ${u}, more than the ${h} a person costs. Shorter instructions or less looked-up info would change that.`,
   vReasonStaff: (x, h, u) => `Staff would still spend too much time on handoffs and checks: ${x} per ${u} with AI against ${h} done by hand. Fewer handoffs or lighter checks would make it pay.`,
   vReasonVolume: (f, n, m, have) => `The volume is too small to cover ${f} a month of fixed costs. It pays off from ${n} ${m} a day; you have ${have}.`,
-  vClosest: (name, m) => `Closest option: ${name}, ${m} a month more than people alone.`,
 
   options: {},
 };
@@ -353,18 +357,22 @@ const uk = {
   pricesCache: d => `Живі ціни зараз недоступні. Показуємо ціни, збережені ${d}.`,
   pricesSnapshot: d => `Живі ціни недоступні. Показуємо орієнтовні ціни станом на ${d}; актуальні можуть відрізнятися.`,
 
-  people: n => n >= 0.95
-    ? `${n.toFixed(1).replace('.', ',')} співробітника на повний день`
-    : `${Math.round(n * 100)}% ставки одного співробітника`,
   vSavesTitle: m => `AI заощадить близько ${m} на місяць`,
-  vBest: (name, p) => `Найкращий варіант: ${name}, на ${p} дешевше, ніж лише люди.`,
-  vPaysOff: (n, m, have) => `Окупається від ${n} ${m} на день. У вас ${have}.`,
-  vFrees: (h, ppl) => `Звільняє близько ${h} годин роботи людей на місяць, це приблизно ${ppl}.`,
+  sModel: 'Модель',
+  sCheaper: 'Дешевше',
+  sCostsMore: 'Дорожче',
+  sPaysOff: 'Окупається від',
+  sPaysOffSub: (m, have) => `${m}/день · у вас ${have}`,
+  sFreed: 'Звільняє',
+  sFreedSub: 'годин людей / міс',
+  sPeopleDay: 'Людей на день',
+  sPeopleSub: 'зараз → з AI',
+  sPeopleMonth: 'Людей у штаті',
+  sPeopleMonthSub: 'зараз → з AI',
   vNotTitle: 'За цих умов AI не окупається',
   vReasonAi: (name, a, h, u) => `Навіть з ${name} рахунок за AI — ${a} за ${u}, більше ніж ${h}, які коштує людина. Це змінять коротші інструкції або менше довідкової інформації.`,
   vReasonStaff: (x, h, u) => `Людям усе одно доведеться витрачати забагато часу на передачі й перевірки: ${x} за ${u} з AI проти ${h} вручну. Менше передач або легші перевірки зроблять це вигідним.`,
   vReasonVolume: (f, n, m, have) => `Обсяг замалий, щоб покрити ${f} фіксованих витрат на місяць. Окупається від ${n} ${m} на день, у вас ${have}.`,
-  vClosest: (name, m) => `Найближчий варіант: ${name}, на ${m} на місяць дорожче, ніж лише люди.`,
 
   // Labels for the option lists in costModel.js, by list and id
   options: {
