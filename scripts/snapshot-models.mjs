@@ -2,16 +2,20 @@
 /* Refresh the fallback model list (src/modelSnapshot.js) from the live API.
    Usage: ARTIFICIAL_ANALYSIS_API_KEY=xxx npm run snapshot */
 import { writeFileSync } from 'node:fs';
+import { fetchAllModels } from '../lib/aaModels.js';
 import { normalizeApiModel, isUsable } from '../src/modelData.js';
 
 const key = process.env.ARTIFICIAL_ANALYSIS_API_KEY;
 if (!key) { console.error('Set ARTIFICIAL_ANALYSIS_API_KEY'); process.exit(1); }
 
-const res = await fetch('https://artificialanalysis.ai/api/v2/data/llms/models', {
-  headers: { 'x-api-key': key, 'User-Agent': 'GetBestAI/1.0' },
-});
-if (!res.ok) { console.error('API error', res.status, await res.text()); process.exit(1); }
-const { data } = await res.json();
+let data;
+try {
+  ({ models: data } = await fetchAllModels(key));
+} catch (err) {
+  console.error('API error', err.status ?? '', err.body ?? err.message);
+  process.exit(1);
+}
+
 const models = data.map(normalizeApiModel).filter(isUsable)
   .sort((a, b) => b.quality_score - a.quality_score);
 

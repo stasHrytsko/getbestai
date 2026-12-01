@@ -8,6 +8,8 @@
  *   node analyze-api.js your_key
  */
 
+import { fetchAllModels } from './lib/aaModels.js';
+
 const API_KEY = process.env.ARTIFICIAL_ANALYSIS_API_KEY || process.argv[2];
 
 if (!API_KEY) {
@@ -18,17 +20,13 @@ if (!API_KEY) {
 async function main() {
   console.log('📡  Запрашиваем API…\n');
 
-  const res = await fetch('https://artificialanalysis.ai/api/v2/data/llms/models', {
-    headers: { 'x-api-key': API_KEY, 'User-Agent': 'GetBestAI/1.0' },
-  });
-
-  if (!res.ok) {
-    const txt = await res.text();
-    console.error(`❌  HTTP ${res.status}: ${txt}`);
+  let models;
+  try {
+    ({ models } = await fetchAllModels(API_KEY));
+  } catch (err) {
+    console.error(`❌  HTTP ${err.status ?? ''}: ${err.body ?? err.message}`);
     process.exit(1);
   }
-
-  const { data: models } = (await res.json());
   const total = models.length;
   console.log(`✅  Получено моделей: ${total}\n`);
 
@@ -37,32 +35,23 @@ async function main() {
     // Identity
     { path: 'name',                                         label: 'name' },
     { path: 'slug',                                         label: 'slug' },
-    { path: 'model_creator.name',                          label: 'model_creator.name' },
-    { path: 'release_date',                                label: 'release_date ⚠️' },
+    { path: 'model_creator.name',                           label: 'model_creator.name' },
+    { path: 'release_date',                                 label: 'release_date' },
 
-    // Pricing
-    { path: 'pricing.price_1m_blended_3_to_1',            label: 'pricing.blended' },
-    { path: 'pricing.price_1m_input_tokens',               label: 'pricing.input' },
-    { path: 'pricing.price_1m_output_tokens',              label: 'pricing.output' },
+    // Pricing (free tier)
+    { path: 'pricing.price_1m_input_tokens',                label: 'pricing.input' },
+    { path: 'pricing.price_1m_output_tokens',               label: 'pricing.output' },
+    { path: 'pricing.price_1m_cache_hit_tokens',            label: 'pricing.cache_hit' },
+    { path: 'pricing.price_1m_cache_write_tokens',          label: 'pricing.cache_write' },
 
-    // Performance
-    { path: 'median_output_tokens_per_second',             label: 'output_tokens_per_sec' },
-    { path: 'median_time_to_first_token_seconds',          label: 'time_to_first_token' },
-    { path: 'median_time_to_first_answer_token',           label: 'time_to_first_answer' },
-
-    // Evaluations — AA own
-    { path: 'evaluations.artificial_analysis_intelligence_index', label: 'eval.intelligence_index' },
-    { path: 'evaluations.artificial_analysis_coding_index',       label: 'eval.coding_index' },
-    { path: 'evaluations.artificial_analysis_math_index',         label: 'eval.math_index' },
-
-    // Evaluations — third-party
-    { path: 'evaluations.mmlu_pro',        label: 'eval.mmlu_pro' },
-    { path: 'evaluations.gpqa',            label: 'eval.gpqa' },
-    { path: 'evaluations.hle',             label: 'eval.hle (Humanity Last Exam)' },
-    { path: 'evaluations.livecodebench',   label: 'eval.livecodebench' },
-    { path: 'evaluations.scicode',         label: 'eval.scicode' },
-    { path: 'evaluations.math_500',        label: 'eval.math_500' },
-    { path: 'evaluations.aime',            label: 'eval.aime' },
+    // Evaluations (free tier)
+    { path: 'evaluations.artificial_analysis_intelligence_index',              label: 'eval.intelligence_index' },
+    { path: 'evaluations.artificial_analysis_finance_and_accounting_index',    label: 'eval.finance_and_accounting' },
+    { path: 'evaluations.artificial_analysis_strategy_and_ops_index',          label: 'eval.strategy_and_ops' },
+    { path: 'evaluations.artificial_analysis_legal_index',                     label: 'eval.legal' },
+    { path: 'evaluations.artificial_analysis_healthcare_and_medical_index',    label: 'eval.healthcare_and_medical' },
+    { path: 'evaluations.artificial_analysis_engineering_index',               label: 'eval.engineering' },
+    { path: 'evaluations.artificial_analysis_economics_index',                 label: 'eval.economics' },
   ];
 
   function get(obj, path) {

@@ -4,7 +4,7 @@ A tool for AI studios and their clients: should an AI agent do this work, and if
 
 It counts what a real setup costs, not just tokens: the model cost (every dialog turn re-sends instructions, reference info and the conversation so far), people time on handoffs and review, retries and fixed costs. It shows cost per unit and per result, monthly savings, break-even volume, staff time freed, and which part of the prompt drives the cost. The cost model lives in `src/costModel.js`.
 
-Model prices and quality scores come from the [Artificial Analysis](https://artificialanalysis.ai) API.
+Model prices and quality scores come from the [Artificial Analysis](https://artificialanalysis.ai) API — the free-tier list `GET /api/v2/language/models/free`, read page by page until `pagination.has_more` is false (`lib/aaModels.js`).
 
 ## When the API is down
 
