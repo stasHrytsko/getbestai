@@ -69,7 +69,7 @@ function buildVerdict(results, cfg, t, f, unit) {
     if (r.breakevenPerDay != null && r.fixed > 0)
       lines.push(t.vPaysOff(num(Math.ceil(r.breakevenPerDay)), unit.many, num(cfg.perDay)));
     if (r.hoursSaved > 0)
-      lines.push(t.vFrees(num(r.hoursSaved), t.people(r.hoursSaved / 160)));
+      lines.push(t.vFrees(num(r.hoursSaved), t.people(r.fteFreed)));
     return { good: true, best, title: t.vSavesTitle(money(r.savingsMonth)), lines };
   }
 
@@ -283,6 +283,7 @@ function HumanCard({ r, t, f, unit }) {
       <Divider />
       <Row label={t.perUnit(unit.one)} value={f.money(r.humanPerUnit)} />
       <Row label={t.perResult} value={f.money(r.costPerResultHuman)} />
+      <Row label={t.staffNeeded} value={t.staffVal(r.staffToday)} />
       <Row label={t.unitsPerMonth(unit.many)} value={f.num(r.units)} muted />
     </div>
   );
@@ -335,6 +336,7 @@ function ModelCard({ pick, r, t, f, unit, tier, recommended }) {
           tone={r.breakevenPerDay == null ? 'bad' : undefined}
         />
         <Row label={t.freed} value={t.hoursMo(f.num(r.hoursSaved))} />
+        <Row label={t.staffStill} value={t.staffVal(r.staffWithAi)} />
         {Math.abs(r.extraResults) >= 1 && (
           <Row
             label={t.resultsVsToday}

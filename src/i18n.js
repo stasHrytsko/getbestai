@@ -122,6 +122,9 @@ const en = {
   perUnit: u => `Per ${u}`,
   perResult: 'Per successful result',
   unitsPerMonth: m => `${cap(m)} per month`,
+  staffNeeded: 'People needed (7 h/day)',
+  staffStill: 'People still needed',
+  staffVal: n => n <= 0 ? '0' : `${Math.ceil(n - 1e-9)} (${n.toFixed(1)} FTE)`,
   roles: {
     best:      'Best for this task',
     manual:    'Your pick',
@@ -298,6 +301,9 @@ const uk = {
   perUnit: u => `За ${u}`,
   perResult: 'За успішний результат',
   unitsPerMonth: m => `${cap(m)} на місяць`,
+  staffNeeded: 'Потрібно людей (7 год/день)',
+  staffStill: 'Людей усе ще потрібно',
+  staffVal: n => n <= 0 ? '0' : `${Math.ceil(n - 1e-9)} (${n.toFixed(1).replace('.', ',')} ставки)`,
   roles: {
     best:      'Найкраща для цієї задачі',
     manual:    'Ваш вибір',

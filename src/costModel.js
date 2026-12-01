@@ -3,6 +3,16 @@
    Pure functions, no React. All money in USD.
 ───────────────────────────────────────────────────────────── */
 
+// One person works at most 7 productive hours a day and at most 22 days a month,
+// whatever the business schedule (a 30-day operation needs more people, not longer months).
+export const HOURS_PER_PERSON_DAY = 7;
+export const MAX_DAYS_PER_PERSON = 22;
+
+/** Productive hours one full-time person covers in a month at this schedule */
+export function personHoursMonth(days) {
+  return HOURS_PER_PERSON_DAY * Math.min(Math.max(0, days), MAX_DAYS_PER_PERSON);
+}
+
 // One page of English text ≈ 500 words ≈ 700 tokens.
 export const TOKENS_PER_PAGE = 700;
 
@@ -189,8 +199,10 @@ export function compare(cfg, model) {
     ? (fixed / marginPerUnit) / cfg.days
     : null;
 
-  const minutesSaved = units * (cfg.humanMinutes -
-    ((cfg.handoff / 100) * cfg.humanMinutes + (cfg.review / 100) * cfg.reviewMinutes));
+  const touchMinutes = (cfg.handoff / 100) * cfg.humanMinutes + (cfg.review / 100) * cfg.reviewMinutes;
+  const minutesSaved = units * (cfg.humanMinutes - touchMinutes);
+  const perPerson = personHoursMonth(cfg.days);
+  const fte = h => (perPerson > 0 ? h / perPerson : 0);
 
   return {
     tokens,
@@ -211,7 +223,9 @@ export function compare(cfg, model) {
     extraResults: aiResults - humanResults,
     breakevenPerDay,
     hoursSaved: minutesSaved / 60,
-    fteFreed: minutesSaved / 60 / 160,
+    staffToday:  fte(units * cfg.humanMinutes / 60),   // full-time people needed without AI
+    staffWithAi: fte(units * touchMinutes / 60),       // people still needed for handoffs and checks
+    fteFreed:    fte(minutesSaved / 60),
     drivers: costDrivers(tokens, model),
   };
 }
