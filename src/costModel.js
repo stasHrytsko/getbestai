@@ -284,3 +284,19 @@ export function qualityTier(model, models) {
   if (below >= 0.2) return 'routine';
   return 'basic';
 }
+
+/** Price tier id (budget | mid | premium): where the model's per-token price sits among all usable models */
+export function priceTier(model, models) {
+  const price = m => (m.price_input_per_1m || 0) + (m.price_output_per_1m || 0);
+  const ps = usable(models).map(price).sort((a, b) => a - b);
+  if (!ps.length) return null;
+  const below = ps.filter(x => x < price(model)).length / ps.length;
+  if (below < 1 / 3) return 'budget';
+  if (below < 2 / 3) return 'mid';
+  return 'premium';
+}
+
+/** Model name without the API's trailing variant note, e.g. "Claude Haiku 5.5 (Max)" -> "Claude Haiku 5.5" */
+export function displayName(name) {
+  return (name || '').replace(/\s*\([^)]*\)\s*$/, '') || name;
+}

@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Loader2, User, Bot, TrendingDown, TrendingUp, Info, Clock, Moon, ChevronDown, ArrowRight, Plus, Minus,
+  Loader2, User, Bot, TrendingDown, TrendingUp, Info, Clock, Moon, ChevronDown, ArrowRight, Plus, Minus, Link2, Check,
 } from 'lucide-react';
 import { loadModels } from './modelData.js';
 import {
   PRESETS, LANGUAGES, INSTRUCTION_SIZES, REFERENCE_SIZES, MESSAGE_LENGTHS,
   INPUT_SIZES, OUTPUT_SIZES, COMPLEXITY,
-  compare, pickBestModel, selectableModels, qualityTier,
+  compare, pickBestModel, selectableModels, qualityTier, priceTier, displayName,
 } from './costModel.js';
 import { STRINGS, UI_LANGS, translateOptions, initialLang, saveLang } from './i18n.js';
 
@@ -44,28 +44,61 @@ const C = {
   blue:   '#8fc3d8',
 };
 
-const DRIVER_COLORS = {
-  instructions: C.ink,
-  reference:    C.blue,
-  conversation: C.orange,
-  output:       '#b8b0a3',
+const COST_COLORS = {
+  model:  C.ink,
+  people: C.orange,
+  fixed:  '#b8b0a3',
 };
 
-function driverAdvice(t, drivers, shape) {
-  const top = Object.entries(drivers).sort((a, b) => b[1] - a[1])[0][0];
-  return shape === 'dialog' ? `${t.adviceDialog} ${t.advice[top]}` : t.advice[top];
+/* Where the money with AI goes: model bill, staff time, fixed costs */
+function costParts(r) {
+  return { model: r.aiModelMonth, people: r.humanWithAi, fixed: r.fixed };
 }
+
+function costAdvice(t, r, shape) {
+  const parts = costParts(r);
+  const top = Object.entries(parts).sort((a, b) => b[1] - a[1])[0][0];
+  if (top !== 'model') return t.costAdvice[top];
+  const tokenTop = Object.entries(r.drivers).sort((a, b) => b[1] - a[1])[0][0];
+  return [t.costAdvice.model, shape === 'dialog' ? t.adviceDialog : '', t.advice[tokenTop]].filter(Boolean).join(' ');
+}
+
+/* Share link: the whole input state in ?s= */
+function encodeState(state) {
+  try { return btoa(JSON.stringify(state)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  catch { return ''; }
+}
+function decodeState() {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('s');
+    if (!raw) return null;
+    return JSON.parse(atob(raw.replace(/-/g, '+').replace(/_/g, '/')));
+  } catch { return null; }
+}
+const SHARED = typeof window !== 'undefined' ? decodeState() : null;
+
+// Where "Discuss implementation" leads (mailto: or a booking link). Empty hides the button.
+const CONTACT_URL = '';
 
 /* Round headcount up: 2.1 people on shift means 3 people */
 const heads = n => (n <= 0 ? 0 : Math.ceil(n - 1e-9));
 
 /* The answer: a headline number plus a few stat tiles; text only when AI doesn't pay off */
-function buildVerdict(results, cfg, t, f, unit) {
+function buildVerdict(results, cfg, t, f, unit, models) {
   if (!results.length) return null;
   const best = [...results].sort((a, b) => b.r.savingsMonth - a.r.savingsMonth)[0];
   const { r } = best;
   const name = best.pick.model.name;
   const { money, num, pct } = f;
+
+  const qt = qualityTier(best.pick.model, models);
+  const pt = priceTier(best.pick.model, models);
+  const modelTile = {
+    label: t.sModel,
+    value: qt ? t.tiers[qt] : displayName(name),
+    sub: [displayName(name), pt && t.priceTiers[pt]].filter(Boolean).join(' · '),
+    small: true,
+  };
 
   const people = [
     { label: t.sPeopleDay,   value: `${heads(r.peopleDayToday)} → ${heads(r.peopleDayAi)}`, sub: t.sPeopleSub },
@@ -74,7 +107,7 @@ function buildVerdict(results, cfg, t, f, unit) {
 
   if (r.savingsMonth > 0) {
     const stats = [
-      { label: t.sModel, value: name, small: true },
+      modelTile,
       { label: t.sCheaper, value: pct(r.savingsPct) },
     ];
     if (r.breakevenPerDay != null && r.fixed > 0)
@@ -96,7 +129,7 @@ function buildVerdict(results, cfg, t, f, unit) {
     good: false, best,
     title: t.vNotTitle,
     stats: [
-      { label: t.sModel, value: name, small: true },
+      modelTile,
       { label: t.sCostsMore, value: money(-r.savingsMonth), sub: t.perMoShort },
       ...people,
     ],
@@ -230,24 +263,58 @@ function Divider() {
   return <div className="border-t border-[#dcd8d1] my-2" />;
 }
 
-function DriversBar({ drivers, t, f }) {
-  const keys = Object.keys(DRIVER_COLORS);
+function CostBar({ r, t, f }) {
+  const parts = costParts(r);
+  const total = Object.values(parts).reduce((x, y) => x + y, 0) || 1;
+  const keys = Object.keys(COST_COLORS);
   return (
     <div>
       <div className="flex h-3 overflow-hidden bg-white">
-        {keys.map(k => drivers[k] > 0.001 && (
-          <div key={k} style={{ width: `${drivers[k] * 100}%`, background: DRIVER_COLORS[k] }} />
+        {keys.map(k => parts[k] / total > 0.001 && (
+          <div key={k} style={{ width: `${(parts[k] / total) * 100}%`, background: COST_COLORS[k] }} />
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 mt-3">
+      <div className="space-y-1.5 mt-3">
         {keys.map(k => (
-          <div key={k} className="flex items-center gap-2 text-[13px] text-[#5f584e]">
-            <span className="w-2.5 h-2.5 shrink-0" style={{ background: DRIVER_COLORS[k] }} />
-            <span>{t.drivers[k]}</span>
-            <span className="ml-auto tabular-nums text-[#0b0d10]">{f.pct(drivers[k])}</span>
+          <div key={k} className="flex items-center gap-2 text-[14px] text-[#5f584e]">
+            <span className="w-2.5 h-2.5 shrink-0" style={{ background: COST_COLORS[k] }} />
+            <span>{t.costParts[k]}</span>
+            <span className="ml-auto tabular-nums text-[#0b0d10]">{f.money(parts[k])}</span>
+            <span className="w-10 text-right tabular-nums text-[#8f887d]">{f.pct(parts[k] / total)}</span>
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function ShareBlock({ t, link }) {
+  const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    catch { setManual(true); }
+  };
+  return (
+    <div className="border border-[#0b0d10] p-6">
+      <Eyebrow className="mb-3">{t.nextTitle}</Eyebrow>
+      <div className="flex flex-col sm:flex-row gap-3">
+        {CONTACT_URL && (
+          <a href={CONTACT_URL} className="flex-1 flex items-center justify-between bg-[#0b0d10] text-white text-[15px] px-5 py-3.5 hover:bg-black transition-colors">
+            {t.ctaDiscuss} <ArrowRight size={17} strokeWidth={1.5} />
+          </a>
+        )}
+        <button type="button" onClick={copy}
+          className="flex-1 flex items-center justify-between bg-[#f2f0ec] text-[#0b0d10] text-[15px] px-5 py-3.5 hover:bg-[#e8e5df] transition-colors">
+          {copied ? t.ctaCopied : t.ctaShare}
+          {copied ? <Check size={17} strokeWidth={1.5} /> : <Link2 size={17} strokeWidth={1.5} />}
+        </button>
+      </div>
+      <p className="text-[13px] text-[#8f887d] mt-3">{t.shareHint}</p>
+      {manual && (
+        <input readOnly value={link} onFocus={e => e.target.select()}
+          className="mt-3 w-full border border-[#dcd8d1] px-3 py-2 text-[13px] text-[#0b0d10] outline-none" />
+      )}
     </div>
   );
 }
@@ -328,7 +395,7 @@ function ModelCard({ pick, r, t, f, unit, tier, recommended }) {
             <span className="ml-auto text-[11px] uppercase tracking-[0.14em] bg-[#0b0d10] text-white px-2 py-1 shrink-0">{t.recommended}</span>
           )}
         </div>
-        <h3 className="text-[24px] leading-tight tracking-[-0.02em] text-[#0b0d10]">{pick.model.name}</h3>
+        <h3 className="text-[24px] leading-tight tracking-[-0.02em] text-[#0b0d10]" title={pick.model.name}>{displayName(pick.model.name)}</h3>
         <p className="text-[13px] text-[#5f584e] mt-1">
           {pick.model.creator}{tier ? ` · ${t.tiers[tier]}` : ''}
         </p>
@@ -357,13 +424,6 @@ function ModelCard({ pick, r, t, f, unit, tier, recommended }) {
         <Row label={t.totalAi} value={f.money(r.aiTotalMonth)} strong />
 
         <Divider />
-        <Row
-          label={t.paysFrom}
-          value={r.breakevenPerDay == null ? t.paysNever : t.paysVal(f.num(Math.ceil(r.breakevenPerDay)), unit.many)}
-          tone={r.breakevenPerDay == null ? 'bad' : undefined}
-        />
-        <Row label={t.freed} value={t.hoursMo(f.num(r.hoursSaved))} />
-        <Row label={t.staffStill} value={t.staffVal(r.staffWithAi)} />
         {Math.abs(r.extraResults) >= 1 && (
           <Row
             label={t.resultsVsToday}
@@ -425,9 +485,10 @@ export default function AgentCostCalculator() {
   const [loading, setLoading] = useState(true);
   const [refine, setRefine]   = useState(false);
 
-  const [cfg, setCfg] = useState(() => presetToCfg(PRESETS[0]));
-  const [modelMode, setModelMode] = useState('auto');      // 'auto' | 'manual'
-  const [manualIds, setManualIds] = useState(['', '', '']);
+  const [cfg, setCfg] = useState(() => (SHARED?.cfg ? { ...presetToCfg(PRESETS[0]), ...SHARED.cfg } : presetToCfg(PRESETS[0])));
+  const [modelMode, setModelMode] = useState(SHARED?.mode === 'manual' ? 'manual' : 'auto');
+  const [manualIds, setManualIds] = useState(
+    Array.isArray(SHARED?.manualIds) ? [0, 1, 2].map(i => SHARED.manualIds[i] || '') : ['', '', '']);
 
   useEffect(() => {
     let alive = true;
@@ -463,7 +524,12 @@ export default function AgentCostCalculator() {
 
   const results  = useMemo(() => picks.map(p => ({ pick: p, r: compare(cfg, p.model) })), [picks, cfg]);
   const baseline = useMemo(() => compare(cfg, { price_input_per_1m: 0, price_output_per_1m: 0 }), [cfg]);
-  const verdict  = useMemo(() => buildVerdict(results, cfg, t, f, unit), [results, cfg, t, f, unit]);
+  const verdict  = useMemo(() => buildVerdict(results, cfg, t, f, unit, models), [results, cfg, t, f, unit, models]);
+  const shareLink = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const state = { cfg, mode: modelMode, ...(modelMode === 'manual' ? { manualIds } : {}) };
+    return `${window.location.origin}${window.location.pathname}?s=${encodeState(state)}&lang=${lang}`;
+  }, [cfg, modelMode, manualIds, lang]);
   const focus    = verdict?.best ?? results[0];
 
   const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -713,14 +779,16 @@ export default function AgentCostCalculator() {
 
               {focus && (
                 <div className="bg-[#f2f0ec] p-6">
-                  <Eyebrow className="mb-2">{t.driversTitle}</Eyebrow>
-                  <p className="text-[14px] text-[#5f584e] mb-4">{t.driversFor(focus.pick.model.name, unit.one)}</p>
-                  <DriversBar drivers={focus.r.drivers} t={t} f={f} />
+                  <Eyebrow className="mb-2">{t.costTitle}</Eyebrow>
+                  <p className="text-[14px] text-[#5f584e] mb-4">{t.costFor(f.money(focus.r.aiTotalMonth))}</p>
+                  <CostBar r={focus.r} t={t} f={f} />
                   <p className="text-[15px] text-[#0b0d10] mt-5 leading-relaxed">
-                    {driverAdvice(t, focus.r.drivers, cfg.shape)}
+                    {costAdvice(t, focus.r, cfg.shape)}
                   </p>
                 </div>
               )}
+
+              {!loading && verdict && <ShareBlock t={t} link={shareLink} />}
 
               <div className="border border-[#dcd8d1] p-6">
                 <Eyebrow className="mb-3">{t.notMoney}</Eyebrow>
