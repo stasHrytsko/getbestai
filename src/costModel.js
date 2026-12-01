@@ -231,10 +231,11 @@ function percentileValue(sorted, p) {
 }
 
 /**
- * Pick up to three models for the given complexity:
- * cheapest that clears the quality bar, best quality per dollar, strongest.
+ * Pick the single best model for the given complexity: among models that
+ * clear the quality bar, the one with the lowest cost per unit (it gives the
+ * biggest monthly savings). Ties go to the higher quality score.
  */
-export function pickTopModels(models, cfg, complexityId) {
+export function pickBestModel(models, cfg, complexityId) {
   const pool = usable(models);
   if (pool.length === 0) return [];
   const level = byId(COMPLEXITY, complexityId);
@@ -242,26 +243,13 @@ export function pickTopModels(models, cfg, complexityId) {
   const bar = percentileValue(qualities, level.percentile);
   const tokens = estimateTokens(cfg);
 
-  const scored = pool
+  const best = pool
     .filter(m => m.quality_score >= bar)
     .map(m => ({ model: m, cost: aiCostPerUnit(tokens, m, cfg.retry) }))
-    .filter(x => x.cost > 0);
-  if (scored.length === 0) return [];
+    .filter(x => x.cost > 0)
+    .sort((a, b) => (a.cost - b.cost) || (b.model.quality_score - a.model.quality_score))[0];
 
-  const picked = [];
-  const taken = new Set();
-  const take = (role, list) => {
-    const hit = list.find(x => !taken.has(x.model.id));
-    if (hit) { taken.add(hit.model.id); picked.push({ role, model: hit.model }); }
-  };
-
-  take('cheapest', [...scored].sort((a, b) => a.cost - b.cost));
-  take('value',    [...scored].sort((a, b) =>
-    (b.model.quality_score / b.cost) - (a.model.quality_score / a.cost)));
-  take('strongest', [...scored].sort((a, b) =>
-    (b.model.quality_score - a.model.quality_score) || (a.cost - b.cost)));
-
-  return picked;
+  return best ? [{ role: 'best', model: best.model }] : [];
 }
 
 export function selectableModels(models) {

@@ -6,7 +6,7 @@ import { loadModels } from './modelData.js';
 import {
   PRESETS, LANGUAGES, INSTRUCTION_SIZES, REFERENCE_SIZES, MESSAGE_LENGTHS,
   INPUT_SIZES, OUTPUT_SIZES, COMPLEXITY,
-  compare, pickTopModels, selectableModels, qualityTier,
+  compare, pickBestModel, selectableModels, qualityTier,
 } from './costModel.js';
 import { STRINGS, UI_LANGS, translateOptions, initialLang, saveLang } from './i18n.js';
 
@@ -410,7 +410,7 @@ export default function AgentCostCalculator() {
   }), [t]);
 
   const picks = useMemo(() => {
-    if (modelMode === 'auto') return pickTopModels(models, cfg, complexity);
+    if (modelMode === 'auto') return pickBestModel(models, cfg, complexity);
     return manualIds
       .map(id => choosable.find(m => m.id === id))
       .filter(Boolean)

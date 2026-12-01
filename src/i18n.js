@@ -52,7 +52,7 @@ const en = {
   ref: 'Info the AI looks up for each answer', refHint: 'price list, policies',
 
   s3: 'Which AI',
-  modeAuto: 'Let the calculator pick', modeAutoHint: 'three options for the task',
+  modeAuto: 'Let the calculator pick', modeAutoHint: 'the best option for the task',
   modeManual: 'Pick models myself', modeManualHint: 'up to three',
   hard: 'How hard is the task?', hardHint: 'harder tasks need a stronger AI',
   modelN: i => `Model ${i}: choose…`,
@@ -80,9 +80,7 @@ const en = {
   perResult: 'Per successful result',
   unitsPerMonth: m => `${cap(m)} per month`,
   roles: {
-    cheapest:  'Cheapest that can do the job',
-    value:     'Best quality for the money',
-    strongest: 'Most capable',
+    best:      'Best for this task',
     manual:    'Your pick',
   },
   recommended: 'Recommended',
@@ -187,7 +185,7 @@ const uk = {
   ref: 'Довідкова інформація на кожну відповідь', refHint: 'прайс, правила',
 
   s3: 'Яка модель',
-  modeAuto: 'Підібрати автоматично', modeAutoHint: 'три варіанти під задачу',
+  modeAuto: 'Підібрати автоматично', modeAutoHint: 'найкращий варіант під задачу',
   modeManual: 'Обрати самостійно', modeManualHint: 'до трьох',
   hard: 'Наскільки складна задача?', hardHint: 'складнішим потрібна сильніша модель',
   modelN: i => `Модель ${i}: оберіть…`,
@@ -215,9 +213,7 @@ const uk = {
   perResult: 'За успішний результат',
   unitsPerMonth: m => `${cap(m)} на місяць`,
   roles: {
-    cheapest:  'Найдешевша, що впорається',
-    value:     'Найкраща якість за ці гроші',
-    strongest: 'Найсильніша',
+    best:      'Найкраща для цієї задачі',
     manual:    'Ваш вибір',
   },
   recommended: 'Рекомендуємо',
