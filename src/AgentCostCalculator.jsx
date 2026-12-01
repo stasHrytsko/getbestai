@@ -184,6 +184,22 @@ function Segmented({ options, value, onChange, showHint = true }) {
   );
 }
 
+function PresetInfo({ items, title }) {
+  if (!items?.length) return null;
+  return (
+    <div className="mt-2 bg-[#f2f0ec] px-4 py-3">
+      <p className="text-[12px] uppercase tracking-[0.14em] text-[#5f584e] mb-1.5">{title}</p>
+      <ul className="space-y-1">
+        {items.map(x => (
+          <li key={x} className="flex gap-2 text-[14px] leading-snug text-[#0b0d10]">
+            <span className="text-[#8f887d]">—</span><span>{x}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Row({ label, value, strong, muted, tone }) {
   const toneCls = tone === 'bad' ? 'text-[#b4542a]' : 'text-[#0b0d10]';
   return (
@@ -382,7 +398,6 @@ export default function AgentCostCalculator() {
 
   const [cfg, setCfg] = useState(() => presetToCfg(PRESETS[0]));
   const [modelMode, setModelMode] = useState('auto');      // 'auto' | 'manual'
-  const [complexity, setComplexity] = useState('medium');
   const [manualIds, setManualIds] = useState(['', '', '']);
 
   useEffect(() => {
@@ -410,12 +425,12 @@ export default function AgentCostCalculator() {
   }), [t]);
 
   const picks = useMemo(() => {
-    if (modelMode === 'auto') return pickBestModel(models, cfg, complexity);
+    if (modelMode === 'auto') return pickBestModel(models, cfg, cfg.complexity);
     return manualIds
       .map(id => choosable.find(m => m.id === id))
       .filter(Boolean)
       .map(model => ({ role: 'manual', model }));
-  }, [modelMode, models, cfg, complexity, manualIds, choosable]);
+  }, [modelMode, models, cfg, manualIds, choosable]);
 
   const results  = useMemo(() => picks.map(p => ({ pick: p, r: compare(cfg, p.model) })), [picks, cfg]);
   const baseline = useMemo(() => compare(cfg, { price_input_per_1m: 0, price_output_per_1m: 0 }), [cfg]);
@@ -487,6 +502,10 @@ export default function AgentCostCalculator() {
                 >
                   {opts.presets.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
                 </Select>
+                <PresetInfo items={t.presetInfo[cfg.presetId]} title={t.includesTitle} />
+              </Field>
+              <Field label={t.hard} hint={t.hardHint}>
+                <Segmented options={opts.complexity} value={cfg.complexity} onChange={set('complexity')} />
               </Field>
               <Field label={t.perDay(unit.many)}>
                 <NumberInput value={cfg.perDay} onChange={set('perDay')} />
@@ -577,11 +596,7 @@ export default function AgentCostCalculator() {
                       { id: 'manual', label: t.modeManual, hint: t.modeManualHint },
                     ]}
                   />
-                  {modelMode === 'auto' ? (
-                    <Field label={t.hard} hint={t.hardHint}>
-                      <Segmented options={opts.complexity} value={complexity} onChange={setComplexity} />
-                    </Field>
-                  ) : (
+                  {modelMode === 'manual' && (
                     <div className="space-y-2">
                       {manualIds.map((id, i) => (
                         <Select

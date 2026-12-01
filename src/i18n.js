@@ -55,6 +55,49 @@ const en = {
   modeAuto: 'Let the calculator pick', modeAutoHint: 'the best option for the task',
   modeManual: 'Pick models myself', modeManualHint: 'up to three',
   hard: 'How hard is the task?', hardHint: 'harder tasks need a stronger AI',
+
+  includesTitle: 'What this covers',
+  presetInfo: {
+    chat_support: [
+      'Common questions: hours, delivery, prices',
+      'Order and delivery status',
+      'Returns and exchanges by the rules',
+      'Handing complex cases to a person',
+    ],
+    booking_sales: [
+      'Booking and rescheduling appointments',
+      'Helping pick a product or service',
+      'Price and availability questions',
+      'Collecting contact details and leads',
+    ],
+    call_analysis: [
+      'Checking calls against a script or checklist',
+      'Scoring the operator',
+      'Flagging complaints and risks',
+      'A short verdict per call',
+    ],
+    documents: [
+      'Invoices, receipts, contracts, forms',
+      'Pulling out amounts, dates, details',
+      'Checking against rules, spotting errors',
+      'Entering the data into CRM or accounting',
+    ],
+    reports: [
+      'Summaries of meetings and calls',
+      'Weekly and monthly reports from data and notes',
+      'Document analysis with conclusions',
+      'Every report checked by a person',
+    ],
+    translation: [
+      'Documents, emails, product cards',
+      'Keeping terminology and tone',
+      'Spot checks by a person',
+    ],
+    custom: [
+      'Any task not listed above',
+      'Set the details under "Refine the estimate"',
+    ],
+  },
   modelN: i => `Model ${i}: choose…`,
 
   s4: 'Reality check',
@@ -188,6 +231,49 @@ const uk = {
   modeAuto: 'Підібрати автоматично', modeAutoHint: 'найкращий варіант під задачу',
   modeManual: 'Обрати самостійно', modeManualHint: 'до трьох',
   hard: 'Наскільки складна задача?', hardHint: 'складнішим потрібна сильніша модель',
+
+  includesTitle: 'Що сюди входить',
+  presetInfo: {
+    chat_support: [
+      'Типові питання: графік, доставка, ціни',
+      'Статус замовлення і доставки',
+      'Повернення та обмін за правилами',
+      'Передача складних випадків людині',
+    ],
+    booking_sales: [
+      'Запис і перенесення візитів',
+      'Допомога з вибором товару чи послуги',
+      'Питання про ціни та наявність',
+      'Збір контактів і заявок',
+    ],
+    call_analysis: [
+      'Перевірка дзвінків за скриптом або чек-листом',
+      'Оцінка роботи оператора',
+      'Пошук скарг і ризиків',
+      'Короткий висновок по кожному дзвінку',
+    ],
+    documents: [
+      'Рахунки, чеки, договори, анкети',
+      'Витяг сум, дат, реквізитів',
+      'Перевірка за правилами, пошук помилок',
+      'Внесення даних у CRM чи облік',
+    ],
+    reports: [
+      'Підсумки зустрічей і дзвінків',
+      'Тижневі й місячні звіти з даних і нотаток',
+      'Аналіз документів із висновками',
+      'Кожен звіт перевіряє людина',
+    ],
+    translation: [
+      'Документи, листи, картки товарів',
+      'Збереження термінології і тону',
+      'Вибіркова перевірка людиною',
+    ],
+    custom: [
+      'Будь-яка задача, якої немає в списку',
+      'Деталі задайте в «Уточнити оцінку»',
+    ],
+  },
   modelN: i => `Модель ${i}: оберіть…`,
 
   s4: 'Реальні умови',
