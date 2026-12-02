@@ -7,6 +7,7 @@ import {
   PRESETS, LANGUAGES, INSTRUCTION_SIZES, REFERENCE_SIZES, MESSAGE_LENGTHS,
   INPUT_SIZES, OUTPUT_SIZES, COMPLEXITY,
   compare, pickBestModel, selectableModels, qualityTier, priceTier, displayName,
+  heads, PAYBACK_GOOD, PAYBACK_MAX,
 } from './costModel.js';
 import { STRINGS, UI_LANGS, translateOptions, initialLang, saveLang } from './i18n.js';
 
@@ -34,7 +35,8 @@ function makeFormat(locale) {
       ? { day: 'numeric', month: 'long', year: 'numeric' }
       : { month: 'long', year: 'numeric' });
   };
-  return { money, num, pct, date };
+  const months = v => (v < 1 ? '< 1' : v < 10 ? fixed(Math.round(v * 10) / 10, v % 1 ? 1 : 0) : fixed(Math.round(v), 0));
+  return { money, num, pct, date, months };
 }
 
 /* Palette: warm off-white, near-black ink, muted brown-grey, two soft accents */
@@ -80,16 +82,13 @@ const SHARED = typeof window !== 'undefined' ? decodeState() : null;
 // Where "Discuss implementation" leads (mailto: or a booking link). Empty hides the button.
 const CONTACT_URL = '';
 
-/* Round headcount up: 2.1 people on shift means 3 people */
-const heads = n => (n <= 0 ? 0 : Math.ceil(n - 1e-9));
-
-/* The answer: a headline number plus a few stat tiles; text only when AI doesn't pay off */
+/* The answer: a headline number plus stat tiles; one line of text only when AI doesn't pay off */
 function buildVerdict(results, cfg, t, f, unit, models) {
   if (!results.length) return null;
   const best = [...results].sort((a, b) => b.r.savingsMonth - a.r.savingsMonth)[0];
   const { r } = best;
   const name = best.pick.model.name;
-  const { money, num, pct } = f;
+  const { money, num, pct, months } = f;
 
   const qt = qualityTier(best.pick.model, models);
   const pt = priceTier(best.pick.model, models);
@@ -99,40 +98,57 @@ function buildVerdict(results, cfg, t, f, unit, models) {
     sub: [displayName(name), pt && t.priceTiers[pt]].filter(Boolean).join(' · '),
     small: true,
   };
-
   const people = [
     { label: t.sPeopleDay,   value: `${heads(r.peopleDayToday)} → ${heads(r.peopleDayAi)}`, sub: t.sPeopleSub },
-    { label: t.sPeopleMonth, value: `${heads(r.staffToday)} → ${heads(r.staffWithAi)}`,     sub: t.sPeopleMonthSub },
+    { label: t.sPeopleMonth, value: `${r.headsToday} → ${r.headsAi}`,                        sub: t.sPeopleMonthSub },
   ];
+  const paybackTile = r.paybackMonths != null && r.setup > 0 ? {
+    label: t.sPayback,
+    value: `${months(r.paybackMonths)} ${t.sMonths}`,
+    sub: r.paybackMonths <= PAYBACK_GOOD ? t.paybackGood : r.paybackMonths <= PAYBACK_MAX ? t.paybackOk : t.paybackBad,
+    tone: r.paybackMonths <= PAYBACK_GOOD ? 'good' : r.paybackMonths <= PAYBACK_MAX ? 'warn' : 'bad',
+  } : null;
+  const breakevenTile = r.breakevenPerDay != null
+    ? { label: t.sPaysOff, value: num(r.breakevenPerDay), sub: t.sPaysOffSub(unit.many, num(cfg.perDay)) }
+    : null;
+  const slackTile = r.slackHours >= 1
+    ? { label: t.sSlack, value: `${num(r.slackHours)} ${t.sHours}`, sub: t.sSlackSub(money(r.slackValue)) }
+    : null;
 
-  if (r.savingsMonth > 0) {
+  const tooSlow = r.paybackMonths != null && r.setup > 0 && r.paybackMonths > PAYBACK_MAX;
+
+  if (r.savingsMonth > 0 && !tooSlow) {
     const stats = [
       modelTile,
       { label: t.sCheaper, value: pct(r.savingsPct) },
-    ];
-    if (r.breakevenPerDay != null && r.fixed > 0)
-      stats.push({ label: t.sPaysOff, value: num(Math.ceil(r.breakevenPerDay)), sub: t.sPaysOffSub(unit.many, num(cfg.perDay)) });
-    if (r.hoursSaved > 0)
-      stats.push({ label: t.sFreed, value: num(r.hoursSaved), sub: t.sFreedSub });
-    return { good: true, best, title: t.vSavesTitle(money(r.savingsMonth)), stats: [...stats, ...people], lines: [] };
+      paybackTile,
+      r.setup > 0 ? { label: t.sYear, value: money(r.yearNet), sub: t.sYearSub } : null,
+      breakevenTile,
+      ...people,
+      slackTile,
+    ].filter(Boolean);
+    return { good: true, best, title: t.vSavesTitle(money(r.savingsMonth)), stats, lines: [] };
   }
 
-  let reason;
-  if (r.aiPerUnit >= r.humanPerUnit) {
-    reason = t.vReasonAi(name, money(r.aiPerUnit), money(r.humanPerUnit), unit.one);
-  } else if (r.aiPerUnit + r.humanTouchPerUnit >= r.humanPerUnit) {
-    reason = t.vReasonStaff(money(r.aiPerUnit + r.humanTouchPerUnit), money(r.humanPerUnit), unit.one);
+  let reason, title = t.vNotTitle;
+  if (tooSlow) {
+    title = t.vSlowTitle(months(r.paybackMonths));
+    reason = t.vReasonSlow(PAYBACK_GOOD);
+  } else if (r.aiPerUnit >= r.humanTimePerUnit) {
+    reason = t.vReasonAi(displayName(name), money(r.aiPerUnit), money(r.humanTimePerUnit), unit.one);
+  } else if (r.headsAi >= r.headsToday) {
+    reason = t.vReasonHeads(r.headsToday);
   } else {
-    reason = t.vReasonVolume(money(r.fixed), num(Math.ceil(r.breakevenPerDay)), unit.many, num(cfg.perDay));
+    reason = t.vReasonVolume(money(r.fixed), r.breakevenPerDay != null ? num(r.breakevenPerDay) : '—', unit.many, num(cfg.perDay));
   }
   return {
-    good: false, best,
-    title: t.vNotTitle,
+    good: false, best, title,
     stats: [
       modelTile,
-      { label: t.sCostsMore, value: money(-r.savingsMonth), sub: t.perMoShort },
+      tooSlow ? paybackTile : { label: t.sCostsMore, value: money(-r.savingsMonth), sub: t.perMoShort },
       ...people,
-    ],
+      slackTile,
+    ].filter(Boolean),
     lines: [reason],
   };
 }
@@ -322,12 +338,19 @@ function ShareBlock({ t, link }) {
 /* ─────────────────────────────────────────────────────────────
    RESULT BLOCKS
 ───────────────────────────────────────────────────────────── */
-function Stat({ label, value, sub, small }) {
+const TONE = { good: '#2f7d4f', warn: '#c28a1e', bad: '#b4542a' };
+
+function Stat({ label, value, sub, small, tone }) {
   return (
     <div className="bg-white/45 px-4 py-3 min-w-0">
       <p className="text-[11px] uppercase tracking-[0.14em] text-[#0b0d10]/70">{label}</p>
       <p className={`${small ? 'text-[17px] leading-snug' : 'text-[28px] leading-none tracking-[-0.02em]'} tabular-nums text-[#0b0d10] mt-1.5 break-words`}>{value}</p>
-      {sub && <p className="text-[12px] text-[#0b0d10]/70 mt-1">{sub}</p>}
+      {sub && (
+        <p className="text-[12px] text-[#0b0d10]/70 mt-1 flex items-center gap-1.5">
+          {tone && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: TONE[tone] }} />}
+          {sub}
+        </p>
+      )}
     </div>
   );
 }
@@ -346,6 +369,30 @@ function Verdict({ verdict, t }) {
       {verdict.lines.map((l, i) => (
         <p key={i} className="text-[14px] leading-relaxed text-[#0b0d10] mt-4">{l}</p>
       ))}
+    </div>
+  );
+}
+
+function Assumptions({ cfg, set, r, t, f }) {
+  const limit = r.handoffLimit;
+  return (
+    <div className="border border-[#dcd8d1] p-6">
+      <Eyebrow className="mb-1">{t.assumeTitle}</Eyebrow>
+      <p className="text-[13px] text-[#8f887d] mb-4">{t.assumeHint}</p>
+      <div className="grid grid-cols-3 gap-2">
+        <Field label={t.handoff}>
+          <NumberInput value={cfg.handoff} onChange={set('handoff')} suffix="%" max={100} />
+        </Field>
+        <Field label={t.checked}>
+          <NumberInput value={cfg.review} onChange={set('review')} suffix="%" max={100} />
+        </Field>
+        <Field label={t.fixedShort}>
+          <NumberInput value={cfg.fixed} onChange={set('fixed')} suffix={t.sfxMonth} step={10} />
+        </Field>
+      </div>
+      <p className="text-[15px] text-[#0b0d10] mt-4">
+        {limit == null ? t.limitNone : limit >= 100 ? t.limitAll : t.limitLine(limit)}
+      </p>
     </div>
   );
 }
@@ -419,7 +466,7 @@ function ModelCard({ pick, r, t, f, unit, tier, recommended }) {
 
         <Divider />
         <Row label={t.aiBillMonth} value={f.money(r.aiModelMonth)} />
-        <Row label={t.staffTime} value={f.money(r.humanWithAi)} />
+        <Row label={t.staffTime(r.headsAi)} value={f.money(r.humanWithAi)} />
         <Row label={t.fixed} value={f.money(r.fixed)} />
         <Row label={t.totalAi} value={f.money(r.aiTotalMonth)} strong />
 
@@ -613,6 +660,9 @@ export default function AgentCostCalculator() {
                   <NumberInput value={cfg.humanMinutes} onChange={set('humanMinutes')} suffix={t.sfxMin} step={0.5} />
                 </Field>
               </div>
+              <Field label={t.setup} hint={t.setupHint}>
+                <NumberInput value={cfg.setup} onChange={set('setup')} suffix="$" step={500} />
+              </Field>
             </Section>
 
             {/* Refine toggle */}
@@ -717,12 +767,6 @@ export default function AgentCostCalculator() {
                     <Field label={t.resAi}>
                       <NumberInput value={cfg.outcome} onChange={set('outcome')} suffix="%" max={100} />
                     </Field>
-                    <Field label={t.handoff} hint={t.handoffHint}>
-                      <NumberInput value={cfg.handoff} onChange={set('handoff')} suffix="%" max={100} />
-                    </Field>
-                    <Field label={t.checked}>
-                      <NumberInput value={cfg.review} onChange={set('review')} suffix="%" max={100} />
-                    </Field>
                     <Field label={t.checkMin}>
                       <NumberInput value={cfg.reviewMinutes} onChange={set('reviewMinutes')} suffix={t.sfxMin} step={0.5} />
                     </Field>
@@ -730,9 +774,6 @@ export default function AgentCostCalculator() {
                       <NumberInput value={cfg.retry} onChange={set('retry')} suffix="%" max={300} />
                     </Field>
                   </div>
-                  <Field label={t.fixed} hint={t.fixedHint}>
-                    <NumberInput value={cfg.fixed} onChange={set('fixed')} suffix={t.sfxMonth} step={10} />
-                  </Field>
                 </Section>
               </>
             )}
@@ -749,7 +790,10 @@ export default function AgentCostCalculator() {
                   <Loader2 size={16} strokeWidth={1.5} className="animate-spin" /> {t.loading}
                 </div>
               ) : verdict ? (
-                <Verdict verdict={verdict} t={t} />
+                <>
+                  <Verdict verdict={verdict} t={t} />
+                  <Assumptions cfg={cfg} set={set} r={verdict.best.r} t={t} f={f} />
+                </>
               ) : (
                 <div className="text-[15px] text-[#5f584e] bg-[#f2f0ec] p-6">
                   {modelMode === 'manual' ? t.chooseOne : t.noneStrong}

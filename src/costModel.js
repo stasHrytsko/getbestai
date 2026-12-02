@@ -73,42 +73,42 @@ export const PRESETS = [
     perDay: 150, days: 30, turns: 6, messageLength: 'short',
     instructions: 'medium', reference: 'medium',
     humanMinutes: 6, hourly: 10,
-    outcome: 80, humanOutcome: 80, handoff: 25, review: 5, reviewMinutes: 2, retry: 20, fixed: 300,
+    outcome: 80, humanOutcome: 80, handoff: 25, review: 5, reviewMinutes: 2, retry: 20, fixed: 300, setup: 8000,
   },
   {
     id: 'booking_sales', label: 'Booking & sales', unit: 'conversation', shape: 'dialog', complexity: 'medium',
     perDay: 100, days: 30, turns: 8, messageLength: 'short',
     instructions: 'medium', reference: 'medium',
     humanMinutes: 8, hourly: 10,
-    outcome: 45, humanOutcome: 35, handoff: 20, review: 5, reviewMinutes: 2, retry: 20, fixed: 300,
+    outcome: 45, humanOutcome: 35, handoff: 20, review: 5, reviewMinutes: 2, retry: 20, fixed: 300, setup: 10000,
   },
   {
     id: 'call_analysis', label: 'Call quality analysis', unit: 'call', shape: 'single', complexity: 'medium',
     perDay: 2000, days: 22, inputSize: 'small', outputSize: 'short',
     instructions: 'medium', reference: 'small',
     humanMinutes: 10, hourly: 10,
-    outcome: 95, humanOutcome: 95, handoff: 10, review: 5, reviewMinutes: 3, retry: 10, fixed: 300,
+    outcome: 95, humanOutcome: 95, handoff: 10, review: 5, reviewMinutes: 3, retry: 10, fixed: 300, setup: 15000,
   },
   {
     id: 'documents', label: 'Document & invoice processing', unit: 'document', shape: 'single', complexity: 'simple',
     perDay: 200, days: 22, inputSize: 'small', outputSize: 'medium',
     instructions: 'medium', reference: 'small',
     humanMinutes: 12, hourly: 10,
-    outcome: 85, humanOutcome: 95, handoff: 15, review: 20, reviewMinutes: 2, retry: 15, fixed: 300,
+    outcome: 85, humanOutcome: 95, handoff: 15, review: 20, reviewMinutes: 2, retry: 15, fixed: 300, setup: 10000,
   },
   {
     id: 'reports', label: 'Reports & summaries', unit: 'report', shape: 'single', complexity: 'complex',
     perDay: 5, days: 22, inputSize: 'large', outputSize: 'long',
     instructions: 'detailed', reference: 'medium',
     humanMinutes: 60, hourly: 20,
-    outcome: 95, humanOutcome: 95, handoff: 0, review: 100, reviewMinutes: 10, retry: 15, fixed: 100,
+    outcome: 95, humanOutcome: 95, handoff: 0, review: 100, reviewMinutes: 10, retry: 15, fixed: 100, setup: 5000,
   },
   {
     id: 'translation', label: 'Translation', unit: 'text', shape: 'single', complexity: 'medium',
     perDay: 50, days: 22, inputSize: 'medium', outputSize: 'asInput',
     instructions: 'short', reference: 'small',
     humanMinutes: 40, hourly: 15,
-    outcome: 90, humanOutcome: 95, handoff: 5, review: 30, reviewMinutes: 10, retry: 10, fixed: 100,
+    outcome: 90, humanOutcome: 95, handoff: 5, review: 30, reviewMinutes: 10, retry: 10, fixed: 100, setup: 3000,
   },
   {
     id: 'custom', label: 'Custom task', unit: 'task', shape: 'dialog', complexity: 'medium',
@@ -116,7 +116,7 @@ export const PRESETS = [
     inputSize: 'small', outputSize: 'medium',
     instructions: 'medium', reference: 'small',
     humanMinutes: 10, hourly: 10,
-    outcome: 80, humanOutcome: 80, handoff: 20, review: 10, reviewMinutes: 2, retry: 20, fixed: 0,
+    outcome: 80, humanOutcome: 80, handoff: 20, review: 10, reviewMinutes: 2, retry: 20, fixed: 0, setup: 8000,
   },
 ];
 
@@ -172,63 +172,106 @@ export function costDrivers(tokens, model) {
   return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v / total]));
 }
 
-/** Full monthly comparison for one model */
-export function compare(cfg, model) {
-  const tokens   = estimateTokens(cfg);
-  const units    = Math.max(0, cfg.perDay) * Math.max(0, cfg.days);
-  const hourly   = Math.max(0, cfg.hourly);
-  const perMin   = hourly / 60;
+/** Payback thresholds in months: up to 6 is good, up to 12 acceptable, longer means wait */
+export const PAYBACK_GOOD = 6;
+export const PAYBACK_MAX  = 12;
 
-  const aiPerUnit        = aiCostPerUnit(tokens, model, cfg.retry);
-  const humanTouchPerUnit = ((cfg.handoff / 100) * cfg.humanMinutes +
-                             (cfg.review  / 100) * cfg.reviewMinutes) * perMin;
-  const humanPerUnit     = cfg.humanMinutes * perMin;
+/** Whole people: 2.1 full-time loads means 3 salaries */
+export const heads = n => (n <= 0 ? 0 : Math.ceil(n - 1e-9));
+
+/**
+ * Money side of one setup, counted in whole people on salary.
+ * perDay and handoff can be overridden to probe break-even points.
+ */
+function money(cfg, aiPerUnit, perDay = cfg.perDay, handoff = cfg.handoff) {
+  const days        = Math.max(0, cfg.days);
+  const units       = Math.max(0, perDay) * days;
+  const hourly      = Math.max(0, cfg.hourly);
+  const personHours = personHoursMonth(days);
+  const personCost  = personHours * hourly;              // one salary a month, taxes included
+  const touchMin    = (handoff / 100) * cfg.humanMinutes + (cfg.review / 100) * cfg.reviewMinutes;
+  const fte = mins => (personHours > 0 ? units * mins / 60 / personHours : 0);
+
+  const fteToday = fte(cfg.humanMinutes);
+  const fteAi    = fte(touchMin);
+  const headsToday = heads(fteToday);
+  const headsAi    = heads(fteAi);
 
   const aiModelMonth   = units * aiPerUnit;
-  const humanWithAi    = units * humanTouchPerUnit;
+  const humanOnlyMonth = headsToday * personCost;
+  const humanWithAi    = headsAi * personCost;
   const fixed          = Math.max(0, cfg.fixed);
   const aiTotalMonth   = aiModelMonth + humanWithAi + fixed;
-  const humanOnlyMonth = units * humanPerUnit;
-  const savingsMonth   = humanOnlyMonth - aiTotalMonth;
+
+  return {
+    units, personHours, personCost, touchMin, fteToday, fteAi, headsToday, headsAi,
+    aiModelMonth, humanOnlyMonth, humanWithAi, fixed, aiTotalMonth,
+    savingsMonth: humanOnlyMonth - aiTotalMonth,
+  };
+}
+
+/** Full monthly comparison for one model */
+export function compare(cfg, model) {
+  const tokens    = estimateTokens(cfg);
+  const aiPerUnit = aiCostPerUnit(tokens, model, cfg.retry);
+  const m = money(cfg, aiPerUnit);
+  const { units } = m;
+  const hourly = Math.max(0, cfg.hourly);
 
   const aiResults    = units * (cfg.outcome / 100);
   const humanResults = units * (cfg.humanOutcome / 100);
 
-  const marginPerUnit = humanPerUnit - (aiPerUnit + humanTouchPerUnit);
-  const breakevenPerDay = marginPerUnit > 0 && cfg.days > 0
-    ? (fixed / marginPerUnit) / cfg.days
-    : null;
+  // Smallest daily volume at which AI saves money (whole people make this a step function, so scan)
+  let breakevenPerDay = null;
+  const cap = Math.min(50000, Math.max(2000, Math.ceil(cfg.perDay * 10)));
+  for (let d = 1; d <= cap; d++) {
+    if (money(cfg, aiPerUnit, d).savingsMonth > 0) { breakevenPerDay = d; break; }
+  }
 
-  const touchMinutes = (cfg.handoff / 100) * cfg.humanMinutes + (cfg.review / 100) * cfg.reviewMinutes;
-  const minutesSaved = units * (cfg.humanMinutes - touchMinutes);
-  const perPerson = personHoursMonth(cfg.days);
-  const fte = h => (perPerson > 0 ? h / perPerson : 0);
+  // Highest share of cases handed to people at which AI still saves money
+  let handoffLimit = null;
+  for (let h = 100; h >= 0; h--) {
+    if (money(cfg, aiPerUnit, cfg.perDay, h).savingsMonth > 0) { handoffLimit = h; break; }
+  }
+
+  const setup = Math.max(0, cfg.setup || 0);
+  const paybackMonths = m.savingsMonth > 0 ? setup / m.savingsMonth : null;
+
+  // Paid staff hours left over with AI: time the remaining people can spend on other work
+  const slackHours = Math.max(0, m.headsAi * m.personHours - units * m.touchMin / 60);
 
   return {
     tokens,
     units,
     aiPerUnit,
-    humanTouchPerUnit,
-    humanPerUnit,
-    aiAllInPerUnit: units > 0 ? aiTotalMonth / units : 0,
-    aiModelMonth,
-    humanWithAi,
-    fixed,
-    aiTotalMonth,
-    humanOnlyMonth,
-    savingsMonth,
-    savingsPct: humanOnlyMonth > 0 ? savingsMonth / humanOnlyMonth : 0,
-    costPerResultAi:    aiResults    > 0 ? aiTotalMonth   / aiResults    : null,
-    costPerResultHuman: humanResults > 0 ? humanOnlyMonth / humanResults : null,
+    humanTimePerUnit:  cfg.humanMinutes * hourly / 60,          // a person's time on one unit
+    humanPerUnit:      units > 0 ? m.humanOnlyMonth / units : 0, // salaries per unit today
+    humanTouchPerUnit: units > 0 ? m.humanWithAi / units : 0,    // salaries per unit with AI
+    aiAllInPerUnit:    units > 0 ? m.aiTotalMonth / units : 0,
+    aiModelMonth:   m.aiModelMonth,
+    humanWithAi:    m.humanWithAi,
+    fixed:          m.fixed,
+    aiTotalMonth:   m.aiTotalMonth,
+    humanOnlyMonth: m.humanOnlyMonth,
+    savingsMonth:   m.savingsMonth,
+    savingsPct: m.humanOnlyMonth > 0 ? m.savingsMonth / m.humanOnlyMonth : 0,
+    setup,
+    paybackMonths,
+    yearNet: m.savingsMonth * 12 - setup,
+    costPerResultAi:    aiResults    > 0 ? m.aiTotalMonth   / aiResults    : null,
+    costPerResultHuman: humanResults > 0 ? m.humanOnlyMonth / humanResults : null,
     extraResults: aiResults - humanResults,
     breakevenPerDay,
-    hoursSaved: minutesSaved / 60,
+    handoffLimit,
     // People on shift per working day (7 h each), without and with AI
     peopleDayToday: Math.max(0, cfg.perDay) * cfg.humanMinutes / 60 / HOURS_PER_PERSON_DAY,
-    peopleDayAi:    Math.max(0, cfg.perDay) * touchMinutes / 60 / HOURS_PER_PERSON_DAY,
-    staffToday:  fte(units * cfg.humanMinutes / 60),   // full-time people needed without AI
-    staffWithAi: fte(units * touchMinutes / 60),       // people still needed for handoffs and checks
-    fteFreed:    fte(minutesSaved / 60),
+    peopleDayAi:    Math.max(0, cfg.perDay) * m.touchMin / 60 / HOURS_PER_PERSON_DAY,
+    staffToday:  m.fteToday,   // full-time loads without AI
+    staffWithAi: m.fteAi,      // full-time loads still needed for handoffs and checks
+    headsToday:  m.headsToday,
+    headsAi:     m.headsAi,
+    slackHours,
+    slackValue: slackHours * hourly,
     drivers: costDrivers(tokens, model),
   };
 }
