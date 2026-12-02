@@ -426,8 +426,12 @@ function Verdict({ verdict, t, onDetails }) {
         <Eyebrow className="!text-[#0b0d10]">{verdict.good ? t.worth : t.notWorth}</Eyebrow>
       </div>
       <h3 className="text-[30px] lg:text-[36px] leading-[1.05] tracking-[-0.03em] text-[#0b0d10]">{verdict.title}</h3>
-      <div className="grid grid-cols-2 gap-2 mt-5">
-        {verdict.main.map((s, i) => <Stat key={i} big {...s} />)}
+      <div className={`grid gap-2 mt-5 ${verdict.main.length === 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
+        {verdict.main.map((s, i) => (
+          <div key={i} className={verdict.main.length === 3 && i === 2 ? 'col-span-2 sm:col-span-1 grid' : 'grid'}>
+            <Stat big {...s} />
+          </div>
+        ))}
       </div>
       {verdict.lines.map((l, i) => (
         <p key={i} className="text-[14px] leading-relaxed text-[#0b0d10] mt-4">{l}</p>
