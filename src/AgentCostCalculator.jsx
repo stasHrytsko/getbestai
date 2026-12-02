@@ -495,8 +495,9 @@ function MissedCard({ r, t, f }) {
 
 function PricesNote({ source, savedAt, t, f }) {
   if (source === 'live') return null;
-  const d = (source === 'cache' ? f.date(savedAt, true) : f.date(savedAt)).replace(/\.$/, '');
-  const text = source === 'cache' ? t.pricesCache(d) : t.pricesSnapshot(d);
+  const d = source === 'cache' ? f.date(savedAt, true) : f.date(savedAt);
+  // Ukrainian dates end in "р.", so the sentence's own period would double it
+  const text = (source === 'cache' ? t.pricesCache(d) : t.pricesSnapshot(d)).replace(/\.\./g, '.');
   return (
     <div className="flex gap-2.5 text-[13px] text-[#5f584e] bg-[#f2f0ec] px-4 py-3">
       <Info size={15} strokeWidth={1.5} className="shrink-0 mt-0.5" />
