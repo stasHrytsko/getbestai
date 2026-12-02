@@ -1,30 +1,46 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Loader2, User, Bot, TrendingDown, TrendingUp, Info, Clock, Moon, ChevronDown, ArrowRight, Plus, Minus, Link2, Check,
+  Loader2, User, Bot, TrendingDown, TrendingUp, Info, Clock, Moon, ChevronDown, ArrowRight, ArrowDown, Plus, Minus,
+  Link2, Check, Mail, Printer,
 } from 'lucide-react';
 import { loadModels } from './modelData.js';
 import {
   PRESETS, LANGUAGES, INSTRUCTION_SIZES, REFERENCE_SIZES, MESSAGE_LENGTHS,
   INPUT_SIZES, OUTPUT_SIZES, COMPLEXITY,
   compare, pickBestModel, selectableModels, qualityTier, priceTier, displayName,
-  heads, PAYBACK_GOOD, PAYBACK_MAX,
+  heads, personHoursMonth, PAYBACK_GOOD, PAYBACK_MAX,
 } from './costModel.js';
 import { STRINGS, UI_LANGS, translateOptions, initialLang, saveLang } from './i18n.js';
 
 /* ─────────────────────────────────────────────────────────────
-   FORMATTING (locale-aware)
+   CURRENCY
+   The model works in USD (AI prices are in USD). Money inputs and
+   outputs are shown in the chosen currency at the user's rate.
 ───────────────────────────────────────────────────────────── */
-function makeFormat(locale) {
+const CURRENCIES = [
+  { id: 'USD', sym: '$', rate: 1 },
+  { id: 'EUR', sym: '€', rate: 0.86 },
+  { id: 'UAH', sym: '₴', rate: 41.5 },
+];
+const curById = id => CURRENCIES.find(c => c.id === id) || CURRENCIES[0];
+const symFirst = cur => cur.id === 'USD';
+
+/* ─────────────────────────────────────────────────────────────
+   FORMATTING (locale- and currency-aware)
+───────────────────────────────────────────────────────────── */
+function makeFormat(locale, cur) {
   const fixed = (a, d) => a.toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
-  const money = v => {
-    if (v == null || !isFinite(v)) return '—';
+  const wrap = (sign, s) => (symFirst(cur) ? `${sign}${cur.sym}${s}` : `${sign}${s} ${cur.sym}`);
+  const money = usd => {
+    if (usd == null || !isFinite(usd)) return '—';
+    const v = usd * cur.rate;
     const sign = v < 0 ? '−' : '';
     const a = Math.abs(v);
-    if (a === 0)  return '$0';
-    if (a < 0.01) return `${sign}$${fixed(a, 4)}`;
-    if (a < 1)    return `${sign}$${fixed(a, 3)}`;
-    if (a < 100)  return `${sign}$${fixed(a, 2)}`;
-    return `${sign}$${fixed(Math.round(a), 0)}`;
+    if (a === 0)  return wrap('', '0');
+    if (a < 0.01) return wrap(sign, fixed(a, 4));
+    if (a < 1)    return wrap(sign, fixed(a, 3));
+    if (a < 100)  return wrap(sign, fixed(a, 2));
+    return wrap(sign, fixed(Math.round(a), 0));
   };
   const num = v => fixed(Math.round(v), 0);
   const pct = v => `${Math.round(v * 100)}%`;
@@ -79,10 +95,17 @@ function decodeState() {
 }
 const SHARED = typeof window !== 'undefined' ? decodeState() : null;
 
-// Where "Discuss implementation" leads (mailto: or a booking link). Empty hides the button.
-const CONTACT_URL = '';
+function loadPref(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(`getbestai.${key}`)); return v ?? fallback; } catch { return fallback; }
+}
+function savePref(key, value) {
+  try { localStorage.setItem(`getbestai.${key}`, JSON.stringify(value)); } catch { /* ignore */ }
+}
 
-/* The answer: a headline number plus stat tiles; one line of text only when AI doesn't pay off */
+// Where "Discuss implementation" leads. Empty hides the button.
+const CONTACT_EMAIL = 'stas@hrytsko.com';
+
+/* The answer: a headline, three or four key numbers, the rest goes to the details */
 function buildVerdict(results, cfg, t, f, unit, models) {
   if (!results.length) return null;
   const best = [...results].sort((a, b) => b.r.savingsMonth - a.r.savingsMonth)[0];
@@ -94,44 +117,45 @@ function buildVerdict(results, cfg, t, f, unit, models) {
   const pt = priceTier(best.pick.model, models);
   const modelTile = {
     label: t.sModel,
-    value: qt ? t.tiers[qt] : displayName(name),
-    sub: [displayName(name), pt && t.priceTiers[pt]].filter(Boolean).join(' · '),
+    value: displayName(name),
+    sub: [qt && t.tiers[qt], pt && t.priceTiers[pt]].filter(Boolean).join(' · '),
     small: true,
   };
-  const people = [
-    { label: t.sPeopleDay,   value: `${heads(r.peopleDayToday)} → ${heads(r.peopleDayAi)}`, sub: t.sPeopleSub },
-    { label: t.sPeopleMonth, value: `${r.headsToday} → ${r.headsAi}`,                        sub: t.sPeopleMonthSub },
-  ];
+  const dayToday = heads(r.peopleDayToday);
+  const dayAi = heads(r.peopleDayAi);
+  const peopleTile = {
+    label: t.sPeopleMonth,
+    value: `${r.headsToday} → ${r.headsAi}`,
+    sub: t.sPeopleMonthSub,
+  };
+  const peopleDayTile = (dayToday !== r.headsToday || dayAi !== r.headsAi)
+    ? { label: t.sPeopleDay, value: `${dayToday} → ${dayAi}`, sub: t.sPeopleSub }
+    : null;
   const paybackTile = r.paybackMonths != null && r.setup > 0 ? {
     label: t.sPayback,
     value: `${months(r.paybackMonths)} ${t.sMonths}`,
     sub: r.paybackMonths <= PAYBACK_GOOD ? t.paybackGood : r.paybackMonths <= PAYBACK_MAX ? t.paybackOk : t.paybackBad,
     tone: r.paybackMonths <= PAYBACK_GOOD ? 'good' : r.paybackMonths <= PAYBACK_MAX ? 'warn' : 'bad',
   } : null;
+  const cheaperTile = { label: t.sCheaper, value: pct(r.savingsPct), sub: t.sCheaperSub };
+  const yearTile = r.setup > 0 ? { label: t.sYear, value: money(r.yearNet), sub: t.sYearSub } : null;
   const breakevenTile = r.breakevenPerDay != null
     ? { label: t.sPaysOff, value: num(r.breakevenPerDay), sub: t.sPaysOffSub(unit.many, num(cfg.perDay)) }
     : null;
   const slackTile = r.slackHours >= 1
     ? { label: t.sSlack, value: `${num(r.slackHours)} ${t.sHours}`, sub: t.sSlackSub(money(r.slackValue)) }
     : null;
-
-  const tooSlow = r.paybackMonths != null && r.setup > 0 && r.paybackMonths > PAYBACK_MAX;
   const recoveredTile = r.recoveredRevenue >= 1
     ? { label: t.sRecovered, value: `+${money(r.recoveredRevenue)}`, sub: t.sRecoveredSub, tone: 'good' }
     : null;
 
+  const tooSlow = r.paybackMonths != null && r.setup > 0 && r.paybackMonths > PAYBACK_MAX;
+
   if (r.savingsMonth > 0 && !tooSlow) {
-    const stats = [
-      modelTile,
-      { label: t.sCheaper, value: pct(r.savingsPct) },
-      paybackTile,
-      r.setup > 0 ? { label: t.sYear, value: money(r.yearNet), sub: t.sYearSub } : null,
-      recoveredTile,
-      breakevenTile,
-      ...people,
-      slackTile,
-    ].filter(Boolean);
-    return { good: true, best, title: t.vSavesTitle(money(r.savingsMonth)), stats, lines: [] };
+    const main = [paybackTile || cheaperTile, peopleTile, yearTile || slackTile, recoveredTile].filter(Boolean);
+    const details = [modelTile, paybackTile ? cheaperTile : null, breakevenTile, peopleDayTile,
+      yearTile ? slackTile : null].filter(Boolean);
+    return { good: true, best, title: t.vSavesTitle(money(r.savingsMonth)), main, details, lines: [] };
   }
 
   let reason, title = t.vNotTitle;
@@ -147,13 +171,12 @@ function buildVerdict(results, cfg, t, f, unit, models) {
   }
   return {
     good: false, best, title,
-    stats: [
-      modelTile,
+    main: [
       tooSlow ? paybackTile : { label: t.sCostsMore, value: money(-r.savingsMonth), sub: t.perMoShort },
+      peopleTile,
       recoveredTile,
-      ...people,
-      slackTile,
     ].filter(Boolean),
+    details: [modelTile, breakevenTile, peopleDayTile, slackTile].filter(Boolean),
     lines: [reason, recoveredTile ? t.vRecoveredLine(money(r.recoveredRevenue)) : null].filter(Boolean),
   };
 }
@@ -180,7 +203,7 @@ function Section({ step, stepLabel, title, children }) {
 function Field({ label, hint, children }) {
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-2 mb-2">
+      <div className="flex items-baseline justify-between gap-2 mb-2 min-h-[20px]">
         <label className="text-[14px] text-[#0b0d10]">{label}</label>
         {hint && <span className="text-[12px] text-[#8f887d] text-right">{hint}</span>}
       </div>
@@ -191,17 +214,17 @@ function Field({ label, hint, children }) {
 
 const inputBox = 'border border-[#dcd8d1] bg-white focus-within:border-[#0b0d10] transition-colors';
 
-function Select({ value, onChange, children }) {
+function Select({ value, onChange, children, compact }) {
   return (
     <div className={`relative ${inputBox}`}>
       <select
         value={value}
         onChange={onChange}
-        className="w-full appearance-none bg-transparent px-4 py-3 pr-10 text-[15px] text-[#0b0d10] outline-none rounded-none"
+        className={`w-full appearance-none bg-transparent ${compact ? 'px-3 py-2 pr-8 text-[13px]' : 'px-4 py-3 pr-10 text-[15px]'} text-[#0b0d10] outline-none rounded-none`}
       >
         {children}
       </select>
-      <ChevronDown size={16} strokeWidth={1.5} className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#0b0d10]" />
+      <ChevronDown size={compact ? 14 : 16} strokeWidth={1.5} className={`absolute ${compact ? 'right-2.5' : 'right-3.5'} top-1/2 -translate-y-1/2 pointer-events-none text-[#0b0d10]`} />
     </div>
   );
 }
@@ -224,6 +247,19 @@ function NumberInput({ value, onChange, suffix, min = 0, max, step = 1 }) {
       />
       {suffix && <span className="pr-4 text-[13px] text-[#8f887d] whitespace-nowrap">{suffix}</span>}
     </div>
+  );
+}
+
+/* A money field: the value is kept in USD, shown and typed in the chosen currency */
+function MoneyInput({ usd, onChange, cur, suffix, step = 1, factor = 1 }) {
+  const shown = Math.round((usd || 0) * factor * cur.rate * 100) / 100;
+  return (
+    <NumberInput
+      value={shown}
+      onChange={v => onChange(v / cur.rate / factor)}
+      suffix={suffix ?? cur.sym}
+      step={step}
+    />
   );
 }
 
@@ -251,6 +287,22 @@ function Segmented({ options, value, onChange, showHint = true }) {
         );
       })}
     </div>
+  );
+}
+
+/* Small text toggle in a field's hint slot */
+function MiniToggle({ options, value, onChange }) {
+  return (
+    <span className="flex gap-1 text-[12px]">
+      {options.map(o => (
+        <button key={o.id} type="button" onClick={() => onChange(o.id)}
+          className={`px-1.5 py-0.5 border transition-colors ${o.id === value
+            ? 'border-[#0b0d10] bg-[#0b0d10] text-white'
+            : 'border-[#dcd8d1] text-[#5f584e] hover:border-[#0b0d10]'}`}>
+          {o.label}
+        </button>
+      ))}
+    </span>
   );
 }
 
@@ -309,26 +361,32 @@ function CostBar({ r, t, f }) {
   );
 }
 
-function ShareBlock({ t, link }) {
+function NextStep({ t, link, verdict }) {
   const [copied, setCopied] = useState(false);
   const [manual, setManual] = useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); }
     catch { setManual(true); }
   };
+  const mailto = CONTACT_EMAIL
+    ? `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(t.mailSubject)}&body=${encodeURIComponent(t.mailBody(verdict?.title || '', link))}`
+    : '';
+  const btn = 'flex items-center justify-between gap-3 text-[15px] px-5 py-3.5 transition-colors';
   return (
-    <div className="border border-[#0b0d10] p-6">
+    <div className="border border-[#0b0d10] p-6 print:hidden">
       <Eyebrow className="mb-3">{t.nextTitle}</Eyebrow>
-      <div className="flex flex-col sm:flex-row gap-3">
-        {CONTACT_URL && (
-          <a href={CONTACT_URL} className="flex-1 flex items-center justify-between bg-[#0b0d10] text-white text-[15px] px-5 py-3.5 hover:bg-black transition-colors">
-            {t.ctaDiscuss} <ArrowRight size={17} strokeWidth={1.5} />
+      <div className="grid sm:grid-cols-3 gap-3">
+        {mailto && (
+          <a href={mailto} className={`${btn} bg-[#0b0d10] text-white hover:bg-black`}>
+            {t.ctaDiscuss} <Mail size={17} strokeWidth={1.5} className="shrink-0" />
           </a>
         )}
-        <button type="button" onClick={copy}
-          className="flex-1 flex items-center justify-between bg-[#f2f0ec] text-[#0b0d10] text-[15px] px-5 py-3.5 hover:bg-[#e8e5df] transition-colors">
+        <button type="button" onClick={() => window.print()} className={`${btn} bg-[#f2f0ec] text-[#0b0d10] hover:bg-[#e8e5df] text-left`}>
+          {t.ctaPdf} <Printer size={17} strokeWidth={1.5} className="shrink-0" />
+        </button>
+        <button type="button" onClick={copy} className={`${btn} bg-[#f2f0ec] text-[#0b0d10] hover:bg-[#e8e5df] text-left`}>
           {copied ? t.ctaCopied : t.ctaShare}
-          {copied ? <Check size={17} strokeWidth={1.5} /> : <Link2 size={17} strokeWidth={1.5} />}
+          {copied ? <Check size={17} strokeWidth={1.5} className="shrink-0" /> : <Link2 size={17} strokeWidth={1.5} className="shrink-0" />}
         </button>
       </div>
       <p className="text-[13px] text-[#8f887d] mt-3">{t.shareHint}</p>
@@ -345,11 +403,11 @@ function ShareBlock({ t, link }) {
 ───────────────────────────────────────────────────────────── */
 const TONE = { good: '#2f7d4f', warn: '#c28a1e', bad: '#b4542a' };
 
-function Stat({ label, value, sub, small, tone }) {
+function Stat({ label, value, sub, small, tone, big }) {
   return (
     <div className="bg-white/45 px-4 py-3 min-w-0">
       <p className="text-[11px] uppercase tracking-[0.14em] text-[#0b0d10]/70">{label}</p>
-      <p className={`${small ? 'text-[17px] leading-snug' : 'text-[28px] leading-none tracking-[-0.02em]'} tabular-nums text-[#0b0d10] mt-1.5 break-words`}>{value}</p>
+      <p className={`${small ? 'text-[18px] leading-snug' : big ? 'text-[32px] leading-none tracking-[-0.02em]' : 'text-[26px] leading-none tracking-[-0.02em]'} tabular-nums text-[#0b0d10] mt-1.5 break-words`}>{value}</p>
       {sub && (
         <p className="text-[12px] text-[#0b0d10]/70 mt-1 flex items-center gap-1.5">
           {tone && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: TONE[tone] }} />}
@@ -360,28 +418,33 @@ function Stat({ label, value, sub, small, tone }) {
   );
 }
 
-function Verdict({ verdict, t }) {
+function Verdict({ verdict, t, onDetails }) {
   return (
-    <div className="p-6 lg:p-8" style={{ background: verdict.good ? C.blue : C.orange }}>
-      <div className="flex items-center gap-2 mb-4">
+    <div className="p-6 lg:p-7" style={{ background: verdict.good ? C.blue : C.orange }}>
+      <div className="flex items-center gap-2 mb-3">
         {verdict.good ? <TrendingDown size={16} strokeWidth={1.5} /> : <TrendingUp size={16} strokeWidth={1.5} />}
         <Eyebrow className="!text-[#0b0d10]">{verdict.good ? t.worth : t.notWorth}</Eyebrow>
       </div>
-      <h3 className="text-[32px] lg:text-[40px] leading-[1.05] tracking-[-0.03em] text-[#0b0d10]">{verdict.title}</h3>
+      <h3 className="text-[30px] lg:text-[36px] leading-[1.05] tracking-[-0.03em] text-[#0b0d10]">{verdict.title}</h3>
       <div className="grid grid-cols-2 gap-2 mt-5">
-        {verdict.stats.map((s, i) => <Stat key={i} {...s} />)}
+        {verdict.main.map((s, i) => <Stat key={i} big {...s} />)}
       </div>
       {verdict.lines.map((l, i) => (
         <p key={i} className="text-[14px] leading-relaxed text-[#0b0d10] mt-4">{l}</p>
       ))}
+      <button type="button" onClick={onDetails}
+        className="mt-5 inline-flex items-center gap-2 text-[14px] text-[#0b0d10] border-b border-[#0b0d10] pb-0.5 print:hidden">
+        {t.toDetails} <ArrowDown size={14} strokeWidth={1.5} />
+      </button>
     </div>
   );
 }
 
-function Assumptions({ cfg, set, r, t, f }) {
-  const limit = r.handoffLimit;
+/* The few numbers that move the answer most, next to the other inputs */
+function KeyAssumptions({ cfg, set, r, t, cur, sfxMonth }) {
+  const limit = r?.handoffLimit;
   return (
-    <div className="border border-[#dcd8d1] p-6">
+    <div className="border border-[#0b0d10] p-5">
       <Eyebrow className="mb-1">{t.assumeTitle}</Eyebrow>
       <p className="text-[13px] text-[#8f887d] mb-4">{t.assumeHint}</p>
       <div className="grid grid-cols-3 gap-2">
@@ -392,30 +455,35 @@ function Assumptions({ cfg, set, r, t, f }) {
           <NumberInput value={cfg.review} onChange={set('review')} suffix="%" max={100} />
         </Field>
         <Field label={t.fixedShort}>
-          <NumberInput value={cfg.fixed} onChange={set('fixed')} suffix={t.sfxMonth} step={10} />
+          <MoneyInput usd={cfg.fixed} onChange={set('fixed')} cur={cur} suffix={sfxMonth} step={10} />
         </Field>
       </div>
-      <p className="text-[15px] text-[#0b0d10] mt-4">
-        {limit == null ? t.limitNone : limit >= 100 ? t.limitAll : t.limitLine(limit)}
-      </p>
+      {r && (
+        <p className="text-[14px] text-[#0b0d10] mt-4 flex gap-2">
+          <span className="w-2 h-2 rounded-full shrink-0 mt-1.5" style={{ background: TONE.warn }} />
+          {limit == null ? t.limitNone : limit >= 100 ? t.limitAll : t.limitLine(limit)}
+        </p>
+      )}
     </div>
   );
 }
 
 /* Missed requests (logic from the SpaceLife calculator): lost today and won back by the agent */
-function MissedCard({ r, t, f, unit }) {
+function MissedCard({ r, t, f }) {
   if (!(r.missedPerDay > 0)) return null;
   const hasValue = r.lostRevenue > 0 || r.recoveredRevenue > 0;
   return (
     <div className="border border-[#dcd8d1] p-6">
       <Eyebrow className="mb-1">{t.missedTitle}</Eyebrow>
       <p className="text-[13px] text-[#8f887d] mb-3">{t.missedLead}</p>
-      <Row label={t.missedPerDay(unit.many)} value={f.num(r.missedPerDay)} />
+      <Row label={t.missedPerDay} value={f.num(r.missedPerDay)} />
       <Row label={t.lostResultsDay} value={f.num(r.lostResults)} muted />
       {hasValue && <Row label={t.lostRevenue} value={f.money(r.lostRevenue)} tone="bad" />}
       <Divider />
       <Row label={t.recoveredResults} value={f.num(r.recoveredResults)} />
-      {hasValue && <Row label={t.recoveredRevenue} value={`+${f.money(r.recoveredRevenue)}`} strong />}
+      {hasValue
+        ? <Row label={t.recoveredRevenue} value={`+${f.money(r.recoveredRevenue)}`} strong />
+        : <p className="text-[13px] text-[#5f584e] mt-2">{t.missedNoValue}</p>}
       {hasValue && <p className="text-[12.5px] text-[#8f887d] mt-3 leading-relaxed">{t.missedNote}</p>}
     </div>
   );
@@ -423,11 +491,10 @@ function MissedCard({ r, t, f, unit }) {
 
 function PricesNote({ source, savedAt, t, f }) {
   if (source === 'live') return null;
-  const text = source === 'cache'
-    ? t.pricesCache(f.date(savedAt, true))
-    : t.pricesSnapshot(f.date(savedAt));
+  const d = (source === 'cache' ? f.date(savedAt, true) : f.date(savedAt)).replace(/\.$/, '');
+  const text = source === 'cache' ? t.pricesCache(d) : t.pricesSnapshot(d);
   return (
-    <div className="flex gap-2.5 text-[13px] text-[#0b0d10] border border-[#eba96e] bg-[#fbeee2] px-4 py-3">
+    <div className="flex gap-2.5 text-[13px] text-[#5f584e] bg-[#f2f0ec] px-4 py-3">
       <Info size={15} strokeWidth={1.5} className="shrink-0 mt-0.5" />
       {text}
     </div>
@@ -494,13 +561,15 @@ function ModelCard({ pick, r, t, f, unit, tier, recommended }) {
         <Row label={t.fixed} value={f.money(r.fixed)} />
         <Row label={t.totalAi} value={f.money(r.aiTotalMonth)} strong />
 
-        <Divider />
         {Math.abs(r.extraResults) >= 1 && (
-          <Row
-            label={t.resultsVsToday}
-            value={`${r.extraResults > 0 ? '+' : '−'}${f.num(Math.abs(r.extraResults))} ${t.perMoShort}`}
-            tone={r.extraResults > 0 ? undefined : 'bad'}
-          />
+          <>
+            <Divider />
+            <Row
+              label={t.resultsVsToday}
+              value={`${r.extraResults > 0 ? '+' : '−'}${f.num(Math.abs(r.extraResults))} ${t.perMoShort}`}
+              tone={r.extraResults > 0 ? undefined : 'bad'}
+            />
+          </>
         )}
       </div>
     </div>
@@ -539,11 +608,26 @@ function LangSwitch({ lang, onChange }) {
   );
 }
 
+function initialCurrency() {
+  const s = SHARED?.cur;
+  const saved = s && s.id ? s : loadPref('cur', null);
+  const base = curById(saved?.id);
+  const rate = Number(saved?.rate) > 0 && base.id !== 'USD' ? Number(saved.rate) : base.rate;
+  return { ...base, rate };
+}
+
 export default function AgentCostCalculator() {
   const [lang, setLang] = useState(initialLang);
   const t = STRINGS[lang];
   const locale = UI_LANGS.find(l => l.id === lang).locale;
-  const f = useMemo(() => makeFormat(locale), [locale]);
+
+  const [cur, setCur] = useState(initialCurrency);
+  const [payMode, setPayMode] = useState(() => SHARED?.payMode || loadPref('payMode', 'month'));
+  useEffect(() => { savePref('cur', { id: cur.id, rate: cur.rate }); }, [cur]);
+  useEffect(() => { savePref('payMode', payMode); }, [payMode]);
+
+  const f = useMemo(() => makeFormat(locale, cur), [locale, cur]);
+  const sfx = s => s.replace('$', cur.sym);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -573,6 +657,7 @@ export default function AgentCostCalculator() {
   const set = (key) => (value) => setCfg(c => ({ ...c, [key]: value }));
   const choosable = useMemo(() => selectableModels(models), [models]);
   const unit = t.units[cfg.unit] || { one: cfg.unit, many: `${cfg.unit}s` };
+  const personHours = personHoursMonth(cfg.days) || 1;
 
   const opts = useMemo(() => ({
     presets:      translateOptions(t, 'presets', PRESETS),
@@ -598,10 +683,12 @@ export default function AgentCostCalculator() {
   const verdict  = useMemo(() => buildVerdict(results, cfg, t, f, unit, models), [results, cfg, t, f, unit, models]);
   const shareLink = useMemo(() => {
     if (typeof window === 'undefined') return '';
-    const state = { cfg, mode: modelMode, ...(modelMode === 'manual' ? { manualIds } : {}) };
+    const state = { cfg, mode: modelMode, cur: { id: cur.id, rate: cur.rate }, payMode,
+      ...(modelMode === 'manual' ? { manualIds } : {}) };
     return `${window.location.origin}${window.location.pathname}?s=${encodeState(state)}&lang=${lang}`;
-  }, [cfg, modelMode, manualIds, lang]);
+  }, [cfg, modelMode, manualIds, lang, cur, payMode]);
   const focus    = verdict?.best ?? results[0];
+  const missedR  = verdict?.best?.r ?? baseline;
 
   const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -609,20 +696,25 @@ export default function AgentCostCalculator() {
     <div className="min-h-screen bg-white text-[#0b0d10] font-sans">
 
       {/* Top bar */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#dcd8d1]">
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#dcd8d1] print:hidden">
         <div className="max-w-6xl mx-auto px-5 lg:px-10 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="w-3 h-3 bg-[#0b0d10]" />
             <span className="text-[20px] tracking-[-0.01em]">GetBestAI</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => scrollTo('results')}
-              className="hidden sm:inline-flex items-center gap-2 text-[14px] border border-[#0b0d10] px-4 py-2 hover:bg-[#0b0d10] hover:text-white transition-colors"
+              className="lg:hidden inline-flex items-center gap-1.5 text-[13px] border border-[#0b0d10] px-3 py-2 hover:bg-[#0b0d10] hover:text-white transition-colors"
             >
-              {t.ctaAnswer} <ArrowRight size={15} strokeWidth={1.5} />
+              {t.ctaAnswerShort} <ArrowDown size={14} strokeWidth={1.5} />
             </button>
+            <div className="w-[92px]" title={t.currency}>
+              <Select compact value={cur.id} onChange={e => setCur(curById(e.target.value))}>
+                {CURRENCIES.map(c => <option key={c.id} value={c.id}>{c.sym} {c.id}</option>)}
+              </Select>
+            </div>
             <LangSwitch lang={lang} onChange={setLang} />
           </div>
         </div>
@@ -630,33 +722,16 @@ export default function AgentCostCalculator() {
 
       <div className="max-w-6xl mx-auto px-5 lg:px-10">
 
-        {/* Hero */}
-        <section className="pt-12 lg:pt-20 pb-12 lg:pb-16">
-          <Eyebrow className="mb-5">{t.heroEyebrow}</Eyebrow>
-          <h1 className="text-[38px] sm:text-[52px] lg:text-[68px] leading-[1.02] tracking-[-0.035em] max-w-5xl">
+        {/* Hero: one line, the calculator starts right below */}
+        <section className="pt-8 lg:pt-12 pb-8 lg:pb-10">
+          <Eyebrow className="mb-3">{t.heroEyebrow}</Eyebrow>
+          <h1 className="text-[30px] sm:text-[38px] lg:text-[46px] leading-[1.05] tracking-[-0.03em] max-w-4xl">
             {t.heroTitle}
-            <span className="block text-[#5f584e]">{t.heroTitle2}</span>
           </h1>
-          <p className="text-[17px] lg:text-[19px] leading-relaxed text-[#5f584e] mt-6 max-w-2xl">{t.heroLead}</p>
-          <div className="flex flex-col sm:flex-row gap-3 mt-8 max-w-xl">
-            <button
-              type="button"
-              onClick={() => scrollTo('inputs')}
-              className="flex-1 flex items-center justify-between bg-[#0b0d10] text-white text-[16px] px-6 py-4 hover:bg-black transition-colors"
-            >
-              {t.ctaDescribe} <ArrowRight size={18} strokeWidth={1.5} />
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollTo('results')}
-              className="flex-1 flex items-center justify-between bg-[#f2f0ec] text-[#0b0d10] text-[16px] px-6 py-4 hover:bg-[#e8e5df] transition-colors"
-            >
-              {t.ctaAnswer} <ArrowRight size={18} strokeWidth={1.5} />
-            </button>
-          </div>
+          <p className="text-[16px] lg:text-[17px] leading-relaxed text-[#5f584e] mt-3 max-w-2xl">{t.heroLead}</p>
         </section>
 
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12 lg:items-start pb-20">
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12 lg:items-start print:block">
 
           {/* ── INPUTS ── */}
           <div id="inputs" className="scroll-mt-20">
@@ -673,28 +748,49 @@ export default function AgentCostCalculator() {
               <Field label={t.hard} hint={t.hardHint}>
                 <Segmented options={opts.complexity} value={cfg.complexity} onChange={set('complexity')} />
               </Field>
-              <Field label={t.perDay(unit.many)}>
-                <NumberInput value={cfg.perDay} onChange={set('perDay')} />
-              </Field>
               <div className="grid grid-cols-2 gap-x-3 gap-y-5">
-                <Field label={t.staffCost} hint={t.staffCostHint}>
-                  <NumberInput value={cfg.hourly} onChange={set('hourly')} suffix={t.sfxHour} step={0.5} />
+                <Field label={t.perDay(unit.many)}>
+                  <NumberInput value={cfg.perDay} onChange={set('perDay')} />
                 </Field>
                 <Field label={t.minutesPer(unit.one)} hint={t.minutesPerHint}>
                   <NumberInput value={cfg.humanMinutes} onChange={set('humanMinutes')} suffix={t.sfxMin} step={0.5} />
                 </Field>
               </div>
+              <Field
+                label={payMode === 'month' ? t.salaryMonth : t.staffCost}
+                hint={<MiniToggle value={payMode} onChange={setPayMode}
+                  options={[{ id: 'month', label: t.payMonth }, { id: 'hour', label: t.payHour }]} />}
+              >
+                {payMode === 'month' ? (
+                  <MoneyInput usd={cfg.hourly} factor={personHours} onChange={set('hourly')} cur={cur}
+                    suffix={sfx(t.sfxMonth)} step={50} />
+                ) : (
+                  <MoneyInput usd={cfg.hourly} onChange={set('hourly')} cur={cur} suffix={sfx(t.sfxHour)} step={0.5} />
+                )}
+                <p className="text-[12px] text-[#8f887d] mt-1.5">
+                  {payMode === 'month'
+                    ? t.salaryMonthHint(f.money(cfg.hourly))
+                    : t.salaryHourHint(f.money(cfg.hourly * personHours))}
+                </p>
+              </Field>
+              {cur.id !== 'USD' && (
+                <Field label={t.rate} hint={t.rateHint}>
+                  <NumberInput value={cur.rate} onChange={v => setCur(c => ({ ...c, rate: v > 0 ? v : c.rate }))}
+                    suffix={`${cur.sym} = 1 $`} step={0.01} />
+                </Field>
+              )}
               <div className="grid grid-cols-2 gap-x-3 gap-y-5">
                 <Field label={t.missed} hint={t.missedHint}>
                   <NumberInput value={cfg.missed ?? 0} onChange={set('missed')} suffix="%" max={100} />
                 </Field>
                 <Field label={t.value} hint={t.valueHint}>
-                  <NumberInput value={cfg.value ?? 0} onChange={set('value')} suffix="$" step={5} />
+                  <MoneyInput usd={cfg.value ?? 0} onChange={set('value')} cur={cur} step={5} />
                 </Field>
               </div>
               <Field label={t.setup} hint={t.setupHint}>
-                <NumberInput value={cfg.setup} onChange={set('setup')} suffix="$" step={500} />
+                <MoneyInput usd={cfg.setup} onChange={set('setup')} cur={cur} step={500} />
               </Field>
+              <KeyAssumptions cfg={cfg} set={set} r={verdict?.best?.r} t={t} cur={cur} sfxMonth={sfx(t.sfxMonth)} />
             </Section>
 
             {/* Refine toggle */}
@@ -702,7 +798,7 @@ export default function AgentCostCalculator() {
               type="button"
               onClick={() => setRefine(v => !v)}
               aria-expanded={refine}
-              className="w-full flex items-center justify-between gap-4 border border-[#0b0d10] px-5 py-4 text-left hover:bg-[#f2f0ec] transition-colors mb-10"
+              className="w-full flex items-center justify-between gap-4 border border-[#0b0d10] px-5 py-4 text-left hover:bg-[#f2f0ec] transition-colors mb-10 print:hidden"
             >
               <span>
                 <span className="block text-[16px]">{refine ? t.refineClose : t.refineOpen}</span>
@@ -712,7 +808,7 @@ export default function AgentCostCalculator() {
             </button>
 
             {refine && (
-              <>
+              <div className="print:hidden">
                 <Section step={2} stepLabel={t.step} title={t.s2}>
                   <Field label={t.howWork}>
                     <Segmented
@@ -807,53 +903,41 @@ export default function AgentCostCalculator() {
                     </Field>
                   </div>
                 </Section>
-              </>
+              </div>
             )}
           </div>
 
-          {/* ── RESULTS ── */}
-          <div id="results" className="lg:sticky lg:top-24 scroll-mt-20 border-t border-[#0b0d10] pt-5">
+          {/* ── THE ANSWER (short, stays in view) ── */}
+          <div id="results" className="lg:sticky lg:top-24 scroll-mt-20 border-t border-[#0b0d10] pt-5 pb-10 print:static">
             <Eyebrow className="mb-2">{t.answerEyebrow}</Eyebrow>
             <h2 className="text-[26px] lg:text-[30px] leading-[1.1] tracking-[-0.02em] mb-6">{t.answerTitle}</h2>
+            {loading ? (
+              <div className="flex items-center justify-center gap-2 text-[14px] text-[#5f584e] bg-[#f2f0ec] p-10">
+                <Loader2 size={16} strokeWidth={1.5} className="animate-spin" /> {t.loading}
+              </div>
+            ) : verdict ? (
+              <Verdict verdict={verdict} t={t} onDetails={() => scrollTo('details')} />
+            ) : (
+              <div className="text-[15px] text-[#5f584e] bg-[#f2f0ec] p-6">
+                {modelMode === 'manual' ? t.chooseOne : t.noneStrong}
+              </div>
+            )}
+          </div>
+        </div>
 
+        {/* ── DETAILS (full width) ── */}
+        <section id="details" className="scroll-mt-20 border-t border-[#0b0d10] pt-5 pb-20 print:break-before-page">
+          <Eyebrow className="mb-2">{t.detailsEyebrow}</Eyebrow>
+          <h2 className="text-[26px] lg:text-[30px] leading-[1.1] tracking-[-0.02em] mb-6">{t.detailsTitle}</h2>
+
+          <div className="lg:grid lg:grid-cols-2 lg:gap-12 space-y-3 lg:space-y-0 print:block print:space-y-3">
             <div className="space-y-3">
-              {loading ? (
-                <div className="flex items-center justify-center gap-2 text-[14px] text-[#5f584e] bg-[#f2f0ec] p-10">
-                  <Loader2 size={16} strokeWidth={1.5} className="animate-spin" /> {t.loading}
-                </div>
-              ) : verdict ? (
-                <>
-                  <Verdict verdict={verdict} t={t} />
-                  <Assumptions cfg={cfg} set={set} r={verdict.best.r} t={t} f={f} />
-                  <MissedCard r={verdict.best.r} t={t} f={f} unit={unit} />
-                </>
-              ) : (
-                <div className="text-[15px] text-[#5f584e] bg-[#f2f0ec] p-6">
-                  {modelMode === 'manual' ? t.chooseOne : t.noneStrong}
+              {verdict?.details?.length > 0 && (
+                <div className="bg-[#f2f0ec] p-2 grid grid-cols-2 gap-2">
+                  {verdict.details.map((s, i) => <Stat key={i} {...s} />)}
                 </div>
               )}
-
-              {!loading && <PricesNote {...prices} t={t} f={f} />}
-
-              <div className="pt-8">
-                <Eyebrow className="mb-4">{t.optionsCompared}</Eyebrow>
-                <div className="space-y-3">
-                  <HumanCard r={baseline} t={t} f={f} unit={unit} />
-                  {!loading && results.map(({ pick, r }) => (
-                    <ModelCard
-                      key={pick.model.id + pick.role}
-                      pick={pick}
-                      r={r}
-                      t={t}
-                      f={f}
-                      unit={unit}
-                      tier={qualityTier(pick.model, models)}
-                      recommended={verdict?.good && verdict.best.pick === pick}
-                    />
-                  ))}
-                </div>
-              </div>
-
+              <MissedCard r={missedR} t={t} f={f} />
               {focus && (
                 <div className="bg-[#f2f0ec] p-6">
                   <Eyebrow className="mb-2">{t.costTitle}</Eyebrow>
@@ -864,21 +948,43 @@ export default function AgentCostCalculator() {
                   </p>
                 </div>
               )}
+            </div>
 
-              {!loading && verdict && <ShareBlock t={t} link={shareLink} />}
+            <div className="space-y-3">
+              <Eyebrow className="pt-1 lg:pt-0">{t.optionsCompared}</Eyebrow>
+              <HumanCard r={baseline} t={t} f={f} unit={unit} />
+              {!loading && results.map(({ pick, r }) => (
+                <ModelCard
+                  key={pick.model.id + pick.role}
+                  pick={pick}
+                  r={r}
+                  t={t}
+                  f={f}
+                  unit={unit}
+                  tier={qualityTier(pick.model, models)}
+                  recommended={verdict?.good && verdict.best.pick === pick}
+                />
+              ))}
+            </div>
+          </div>
 
+          <div className="space-y-3 mt-3 lg:mt-12">
+            {!loading && verdict && <NextStep t={t} link={shareLink} verdict={verdict} />}
+            <div className="grid lg:grid-cols-2 gap-3">
               <div className="border border-[#dcd8d1] p-6">
                 <Eyebrow className="mb-3">{t.notMoney}</Eyebrow>
                 <div className="space-y-2.5 text-[15px] text-[#0b0d10]">
                   <div className="flex gap-2.5"><Clock size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" />{t.fast}</div>
                   <div className="flex gap-2.5"><Moon size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" />{t.nights}</div>
                 </div>
-                <p className="text-[12.5px] text-[#8f887d] mt-4 leading-relaxed">{t.disclaimer}</p>
+              </div>
+              <div className="space-y-3">
+                {!loading && <PricesNote {...prices} t={t} f={f} />}
+                <p className="text-[12.5px] text-[#8f887d] leading-relaxed px-1">{t.disclaimer}</p>
               </div>
             </div>
           </div>
-
-        </div>
+        </section>
       </div>
     </div>
   );
