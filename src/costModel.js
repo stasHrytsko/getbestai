@@ -288,17 +288,18 @@ export function compare(cfg, model) {
  * Missed requests (from the SpaceLife calculator): today part of the requests is lost for good
  * (nobody answered in time, the person never came back). Of those, the share that would have turned
  * into a result is lost money. The agent answers every request, so the missed ones now go through it
- * and turn into a result at the agent's success rate.
+ * and turn into a result at the agent's success rate (no more than people would have).
  */
 export function missedRequests(cfg, units) {
   const missed = Math.max(0, Math.min(100, cfg.missed || 0)) / 100;
   const value  = Math.max(0, cfg.value || 0);
   const days   = Math.max(0, cfg.days) || 1;
   const lostResults      = units * missed * (cfg.humanOutcome / 100);
-  const recoveredResults = units * missed * (cfg.outcome / 100);
+  // Capped at what was lost: a better success rate than people's is already counted in extraResults
+  const recoveredResults = lostResults * Math.min(1, cfg.humanOutcome > 0 ? cfg.outcome / cfg.humanOutcome : 0);
   return {
     missedPerDay:     units * missed / days,
-    lostResultsDay:   lostResults / days,
+    lostResults,
     lostRevenue:      lostResults * value,
     recoveredResults,
     recoveredRevenue: recoveredResults * value,

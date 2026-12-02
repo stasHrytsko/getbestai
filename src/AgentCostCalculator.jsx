@@ -411,7 +411,7 @@ function MissedCard({ r, t, f, unit }) {
       <Eyebrow className="mb-1">{t.missedTitle}</Eyebrow>
       <p className="text-[13px] text-[#8f887d] mb-3">{t.missedLead}</p>
       <Row label={t.missedPerDay(unit.many)} value={f.num(r.missedPerDay)} />
-      <Row label={t.lostResultsDay} value={f.num(r.lostResultsDay)} muted />
+      <Row label={t.lostResultsDay} value={f.num(r.lostResults)} muted />
       {hasValue && <Row label={t.lostRevenue} value={f.money(r.lostRevenue)} tone="bad" />}
       <Divider />
       <Row label={t.recoveredResults} value={f.num(r.recoveredResults)} />
