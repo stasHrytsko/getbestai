@@ -116,6 +116,9 @@ function buildVerdict(results, cfg, t, f, unit, models) {
     : null;
 
   const tooSlow = r.paybackMonths != null && r.setup > 0 && r.paybackMonths > PAYBACK_MAX;
+  const recoveredTile = r.recoveredRevenue >= 1
+    ? { label: t.sRecovered, value: `+${money(r.recoveredRevenue)}`, sub: t.sRecoveredSub, tone: 'good' }
+    : null;
 
   if (r.savingsMonth > 0 && !tooSlow) {
     const stats = [
@@ -123,6 +126,7 @@ function buildVerdict(results, cfg, t, f, unit, models) {
       { label: t.sCheaper, value: pct(r.savingsPct) },
       paybackTile,
       r.setup > 0 ? { label: t.sYear, value: money(r.yearNet), sub: t.sYearSub } : null,
+      recoveredTile,
       breakevenTile,
       ...people,
       slackTile,
@@ -146,10 +150,11 @@ function buildVerdict(results, cfg, t, f, unit, models) {
     stats: [
       modelTile,
       tooSlow ? paybackTile : { label: t.sCostsMore, value: money(-r.savingsMonth), sub: t.perMoShort },
+      recoveredTile,
       ...people,
       slackTile,
     ].filter(Boolean),
-    lines: [reason],
+    lines: [reason, recoveredTile ? t.vRecoveredLine(money(r.recoveredRevenue)) : null].filter(Boolean),
   };
 }
 
@@ -393,6 +398,25 @@ function Assumptions({ cfg, set, r, t, f }) {
       <p className="text-[15px] text-[#0b0d10] mt-4">
         {limit == null ? t.limitNone : limit >= 100 ? t.limitAll : t.limitLine(limit)}
       </p>
+    </div>
+  );
+}
+
+/* Missed requests (logic from the SpaceLife calculator): lost today and won back by the agent */
+function MissedCard({ r, t, f, unit }) {
+  if (!(r.missedPerDay > 0)) return null;
+  const hasValue = r.lostRevenue > 0 || r.recoveredRevenue > 0;
+  return (
+    <div className="border border-[#dcd8d1] p-6">
+      <Eyebrow className="mb-1">{t.missedTitle}</Eyebrow>
+      <p className="text-[13px] text-[#8f887d] mb-3">{t.missedLead}</p>
+      <Row label={t.missedPerDay(unit.many)} value={f.num(r.missedPerDay)} />
+      <Row label={t.lostResultsDay} value={f.num(r.lostResultsDay)} muted />
+      {hasValue && <Row label={t.lostRevenue} value={f.money(r.lostRevenue)} tone="bad" />}
+      <Divider />
+      <Row label={t.recoveredResults} value={f.num(r.recoveredResults)} />
+      {hasValue && <Row label={t.recoveredRevenue} value={`+${f.money(r.recoveredRevenue)}`} strong />}
+      {hasValue && <p className="text-[12.5px] text-[#8f887d] mt-3 leading-relaxed">{t.missedNote}</p>}
     </div>
   );
 }
@@ -660,6 +684,14 @@ export default function AgentCostCalculator() {
                   <NumberInput value={cfg.humanMinutes} onChange={set('humanMinutes')} suffix={t.sfxMin} step={0.5} />
                 </Field>
               </div>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-5">
+                <Field label={t.missed} hint={t.missedHint}>
+                  <NumberInput value={cfg.missed ?? 0} onChange={set('missed')} suffix="%" max={100} />
+                </Field>
+                <Field label={t.value} hint={t.valueHint}>
+                  <NumberInput value={cfg.value ?? 0} onChange={set('value')} suffix="$" step={5} />
+                </Field>
+              </div>
               <Field label={t.setup} hint={t.setupHint}>
                 <NumberInput value={cfg.setup} onChange={set('setup')} suffix="$" step={500} />
               </Field>
@@ -793,6 +825,7 @@ export default function AgentCostCalculator() {
                 <>
                   <Verdict verdict={verdict} t={t} />
                   <Assumptions cfg={cfg} set={set} r={verdict.best.r} t={t} f={f} />
+                  <MissedCard r={verdict.best.r} t={t} f={f} unit={unit} />
                 </>
               ) : (
                 <div className="text-[15px] text-[#5f584e] bg-[#f2f0ec] p-6">

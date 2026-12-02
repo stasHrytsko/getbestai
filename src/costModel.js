@@ -74,6 +74,7 @@ export const PRESETS = [
     instructions: 'medium', reference: 'medium',
     humanMinutes: 6, hourly: 10,
     outcome: 80, humanOutcome: 80, handoff: 25, review: 5, reviewMinutes: 2, retry: 20, fixed: 300, setup: 8000,
+    missed: 5, value: 0,
   },
   {
     id: 'booking_sales', label: 'Booking & sales', unit: 'conversation', shape: 'dialog', complexity: 'medium',
@@ -81,6 +82,7 @@ export const PRESETS = [
     instructions: 'medium', reference: 'medium',
     humanMinutes: 8, hourly: 10,
     outcome: 45, humanOutcome: 35, handoff: 20, review: 5, reviewMinutes: 2, retry: 20, fixed: 300, setup: 10000,
+    missed: 10, value: 40,
   },
   {
     id: 'call_analysis', label: 'Call quality analysis', unit: 'call', shape: 'single', complexity: 'medium',
@@ -88,6 +90,7 @@ export const PRESETS = [
     instructions: 'medium', reference: 'small',
     humanMinutes: 10, hourly: 10,
     outcome: 95, humanOutcome: 95, handoff: 10, review: 5, reviewMinutes: 3, retry: 10, fixed: 300, setup: 15000,
+    missed: 0, value: 0,
   },
   {
     id: 'documents', label: 'Document & invoice processing', unit: 'document', shape: 'single', complexity: 'simple',
@@ -95,6 +98,7 @@ export const PRESETS = [
     instructions: 'medium', reference: 'small',
     humanMinutes: 12, hourly: 10,
     outcome: 85, humanOutcome: 95, handoff: 15, review: 20, reviewMinutes: 2, retry: 15, fixed: 300, setup: 10000,
+    missed: 0, value: 0,
   },
   {
     id: 'reports', label: 'Reports & summaries', unit: 'report', shape: 'single', complexity: 'complex',
@@ -102,6 +106,7 @@ export const PRESETS = [
     instructions: 'detailed', reference: 'medium',
     humanMinutes: 60, hourly: 20,
     outcome: 95, humanOutcome: 95, handoff: 0, review: 100, reviewMinutes: 10, retry: 15, fixed: 100, setup: 5000,
+    missed: 0, value: 0,
   },
   {
     id: 'translation', label: 'Translation', unit: 'text', shape: 'single', complexity: 'medium',
@@ -109,6 +114,7 @@ export const PRESETS = [
     instructions: 'short', reference: 'small',
     humanMinutes: 40, hourly: 15,
     outcome: 90, humanOutcome: 95, handoff: 5, review: 30, reviewMinutes: 10, retry: 10, fixed: 100, setup: 3000,
+    missed: 0, value: 0,
   },
   {
     id: 'custom', label: 'Custom task', unit: 'task', shape: 'dialog', complexity: 'medium',
@@ -117,6 +123,7 @@ export const PRESETS = [
     instructions: 'medium', reference: 'small',
     humanMinutes: 10, hourly: 10,
     outcome: 80, humanOutcome: 80, handoff: 20, review: 10, reviewMinutes: 2, retry: 20, fixed: 0, setup: 8000,
+    missed: 0, value: 0,
   },
 ];
 
@@ -273,6 +280,28 @@ export function compare(cfg, model) {
     slackHours,
     slackValue: slackHours * hourly,
     drivers: costDrivers(tokens, model),
+    ...missedRequests(cfg, units),
+  };
+}
+
+/**
+ * Missed requests (from the SpaceLife calculator): today part of the requests is lost for good
+ * (nobody answered in time, the person never came back). Of those, the share that would have turned
+ * into a result is lost money. The agent answers every request, so the missed ones now go through it
+ * and turn into a result at the agent's success rate.
+ */
+export function missedRequests(cfg, units) {
+  const missed = Math.max(0, Math.min(100, cfg.missed || 0)) / 100;
+  const value  = Math.max(0, cfg.value || 0);
+  const days   = Math.max(0, cfg.days) || 1;
+  const lostResults      = units * missed * (cfg.humanOutcome / 100);
+  const recoveredResults = units * missed * (cfg.outcome / 100);
+  return {
+    missedPerDay:     units * missed / days,
+    lostResultsDay:   lostResults / days,
+    lostRevenue:      lostResults * value,
+    recoveredResults,
+    recoveredRevenue: recoveredResults * value,
   };
 }
 
